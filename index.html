@@ -20,7 +20,7 @@
   <header id="marcador" hidden>
     <div class="dato"><small>Caja <em id="m-caja"></em></small><b id="v-caja">0 €</b><i class="barra"><i id="b-caja"></i></i></div>
     <div class="dato"><small>Empleo <em id="m-empleo"></em></small><b id="v-empleo">0</b><i class="barra"><i id="b-empleo"></i></i></div>
-    <div class="dato"><small>Vecinos <em id="m-vecinos"></em></small><b id="v-vecinos">0</b><i class="barra"><i id="b-vecinos"></i></i></div>
+    <div class="dato"><small>Vecinos <em id="m-vecinos"></em></small><b><span id="v-vecinos">0</span> <span id="v-tend"></span></b><i class="barra"><i id="b-vecinos"></i></i></div>
     <div class="dato mes"><small id="v-ano">2027</small><b id="v-mes">enero</b><i class="barra"><i id="b-plazo"></i></i></div>
   </header>
 
@@ -28,6 +28,8 @@
     <div class="recurso"><small>Agua</small><i class="barra"><i id="b-agua"></i></i><b id="v-agua">0/100</b></div>
     <div class="recurso"><small>Luz</small><i class="barra"><i id="b-luz"></i></i><b id="v-luz">0/100</b></div>
   </div>
+
+  <button id="encargo" hidden></button>
 
   <main id="vista">
     <canvas id="plano" tabindex="0" aria-label="Plano del polígono. Toca una parcela para ver sus ofertas o su empresa."></canvas>
@@ -37,7 +39,6 @@
   <nav id="barra" hidden>
     <button data-panel="ofertas"><svg viewBox="0 0 24 24"><path d="M5 2h10l4 4v16H5zM8 9h8v2H8zM8 13h8v2H8zM8 17h5v2H8z" fill-rule="evenodd"/></svg>Ofertas<i id="n-ofertas" class="globo" hidden></i></button>
     <button data-panel="obras"><svg viewBox="0 0 24 24"><path d="M3 21V9l6-4 6 4v3h6v9h-6v-5h-6v5z"/></svg>Obras</button>
-    <button data-panel="sucesos"><svg viewBox="0 0 24 24"><path d="M4 4h13l3 4-3 4H4zM4 14h16v6H4z"/></svg>Sucesos</button>
     <button data-panel="cuentas"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4-7 4z"/></svg>Cuentas</button>
     <button id="paso" class="fuerte">Pasar mes<small id="v-prev"></small></button>
   </nav>
@@ -53,9 +54,7 @@
     <canvas id="vineta" aria-hidden="true"></canvas>
     <h1>Polígono <span>Tycoon</span></h1>
     <p class="por-sub">Llena el polígono antes de que se acabe el plazo. Trae naves, trae empleo y no dejes que el barrio te ponga la pancarta.</p>
-    <p class="por-como">Elige bien el sitio: hay empresas que se ayudan si están pegadas y otras que no se soportan.</p>
     <div id="por-lista"></div>
-    <p class="por-pie">Naves, árboles, camiones y pancartas se dibujan con código. Nada de imágenes.</p>
   </div>
 </div>
 
@@ -66,6 +65,7 @@
 <script src="js/datos.js"></script>
 <script src="js/motor.js"></script>
 <script src="js/dibujo.js"></script>
+<script src="js/escenas.js"></script>
 <script src="js/sonido.js"></script>
 <script src="js/juego.js"></script>
 </body>

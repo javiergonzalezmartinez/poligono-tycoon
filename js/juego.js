@@ -9,7 +9,8 @@
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let S = null, hoja = null, esDemo = false, ocupado = false;
   let colocando = null;   // oferta que se está colocando: { k, marcas }
-  let pares = [];
+  let pares = [], vencen = [];
+  let escena = null;      // suceso que se está ilustrando: { cv, id }
 
   const cv = $('#plano');
   Dibujo.monta(cv);
@@ -20,7 +21,8 @@
     requestAnimationFrame(bucle);
     if (t - ultimo < 30) return;
     ultimo = t;
-    if (S) Dibujo.pinta(S, t, { pares, marcas: colocando && colocando.marcas });
+    if (escena) Escenas.suceso(escena.cv, escena.id, quieto ? 0 : t);
+    if (S) Dibujo.pinta(S, t, { pares, vencen, marcas: colocando && colocando.marcas });
     else if (!quieto || !bucle.hecho) { Dibujo.vineta($('#vineta'), t); bucle.hecho = true; }
   }
 
@@ -64,9 +66,9 @@
     $('#portada').scrollTop = 0;
   }
 
-  const PIEZAS = ['#marcador', '#red', '#barra'];
+  const PIEZAS = ['#marcador', '#red', '#encargo', '#barra'];
   function empieza(partida, dem) {
-    S = partida; esDemo = !!dem; ocupado = false; colocando = null;
+    S = partida; cajaVista = null; esDemo = !!dem; ocupado = false; colocando = null;
     $('#portada').hidden = true;
     PIEZAS.forEach(x => { $(x).hidden = false; });
     Dibujo.limpia(); Dibujo.ajusta();
@@ -95,11 +97,16 @@
     if (!S) return;
     const t = M.totales(S), c = M.topes(S), prev = M.cuentas(S).total;
     pares = M.parejas(S);
-    $('#v-caja').textContent = M.euros(S.caja);
+    vencen = S.fin ? [] : S.parcelas.filter(p => p.tipo && p.tipo !== 'obras' && M.venceEn(S, p) <= 2).map(p => p.i);
+    cuentaCaja();
     $('#v-caja').parentNode.classList.toggle('mal', S.caja < 0);
     $('#v-caja').classList.toggle('largo', M.euros(S.caja).length > 9);
     $('#v-empleo').textContent = t.empleo;
     $('#v-vecinos').textContent = S.vecinos;
+    const d = Math.max(-S.vecinos, Math.min(100 - S.vecinos, M.tendencia(S))), vt = $('#v-tend');
+    vt.textContent = S.fin || !d ? '' : (d > 0 ? '▲' : '▼') + Math.abs(d);
+    vt.className = d > 0 ? 'sube' : 'baja';
+    pintaEncargo();
     for (const o of M.objetivos(S)) {
       const m = $('#m-' + o.k);
       m.textContent = (o.hecho ? '★' : '☆') + corto(o.v);
@@ -114,7 +121,7 @@
     bv.style.width = S.vecinos + '%';
     bv.className = S.vecinos > 60 ? 'bien' : S.vecinos > 35 ? 'regular' : 'mal';
     $('#v-mes').textContent = M.nombreMes(S.mes).slice(0, 3) + ' ' + M.año(S);
-    $('#v-ano').textContent = S.fin ? 'Terminado' : 'Quedan ' + (S.meses - S.mes);
+    $('#v-ano').textContent = S.fin ? 'Terminado' : S.sinPlazo ? 'Sin plazo' : 'Quedan ' + (S.meses - S.mes);
     $('#b-plazo').style.width = Math.min(100, (S.mes / S.meses) * 100) + '%';
 
     const agua = Math.round(t.agua), luz = Math.round(t.luz);
@@ -132,6 +139,30 @@
     p.className = prev < 0 ? 'no' : '';
     pintaAviso(t);
   }
+
+  // La caja sube o baja a la vista
+  let cajaVista = null, cajaT = 0;
+  function cuentaCaja() {
+    const el = $('#v-caja'), desde = cajaVista === null || quieto ? S.caja : cajaVista, hasta = S.caja, t0 = performance.now();
+    cancelAnimationFrame(cajaT);
+    const paso = () => {
+      const f = desde === hasta ? 1 : Math.max(0, Math.min(1, (performance.now() - t0) / 600));
+      cajaVista = Math.round(desde + (hasta - desde) * (1 - (1 - f) ** 3));
+      el.textContent = M.euros(cajaVista);
+      if (f < 1) cajaT = requestAnimationFrame(paso);
+    };
+    paso();
+  }
+
+  function pintaEncargo() {
+    const e = S.fin ? null : M.encargo(S), el = $('#encargo');
+    el.classList.toggle('vacio', !e);
+    el.innerHTML = e ? '<b>Encargo</b><span>' + e.n + '</span><i>' + Math.min(e.va, e.meta) + '/' + e.meta + '</i>' : '<span>' + (S.fin ? 'Partida terminada' : S.mes ? 'El alcalde está pensando otro encargo' : 'El mes que viene llega el primer encargo') + '</span>';
+  }
+  $('#encargo').addEventListener('click', () => {
+    const e = S && M.encargo(S);
+    if (e) carta('<span class="etiqueta" style="background:#c4622d">Encargo del alcalde</span><h2>' + e.n + '</h2><p>Llevas ' + e.va + ' de ' + e.meta + '. ' + (e.quedan === 1 ? 'Queda un mes' : 'Quedan ' + e.quedan + ' meses') + '.</p><p>Premio: <b class="si">' + e.premio + '</b></p><p class="nota">Si no llegas no pasa nada: habrá otro.</p><div class="botones"><button class="boton" data-cierra>Entendido</button></div>');
+  });
 
   function marca(sel, v, tope) {
     const b = $(sel);
@@ -158,7 +189,11 @@
   }
 
   // Tras cada cambio: marcador, guardado y logros
-  function tras() { refresca(); guarda(); miraLogros(); }
+  function tras() {
+    const e = M.cobraEncargo(S);
+    if (e) { tostada('Encargo cumplido: ' + e.premio, true); Sonido.toca('logro'); }
+    refresca(); guarda(); miraLogros();
+  }
 
   function miraLogros() {
     if (esDemo) return;
@@ -179,7 +214,6 @@
     Dibujo.anochece();
     netos.forEach((n, i) => { if (n) Dibujo.flota(i, conSigno(n), n > 0, 420 + i * 35); });
     Sonido.toca(r.cuentas.total >= 0 ? 'caja' : 'mal');
-    tostada('Mes cerrado: ' + conSigno(r.cuentas.total));
     if (r.fin) apuntaRecord();
     tras();
     if (!r.fin && !r.suceso && !r.anuario) return;
@@ -256,25 +290,44 @@
     if (t.agua + o.agua > c.agua) avisos.push([false, 'Te pasas de agua en ' + (t.agua + o.agua - c.agua) + ': multa cada mes']);
     if (luz > 0 && t.luz + luz > c.luz) avisos.push([false, 'Te pasas de luz en ' + (t.luz + luz - c.luz) + ': multa cada mes']);
     const salto = o.entrada - o.obra;
-    return '<div class="oferta" style="--tipo:' + T.color + '"><h3>' + o.nom + '</h3><span class="etiqueta" style="background:' + T.color + '">' + T.corto + '</span>' +
-      '<p class="parrafo">' + T.d + '</p>' +
+    return '<div class="oferta">' + retrato(o) + '<h3>' + o.nom + ' <span class="etiqueta" style="background:' + T.color + '">' + T.corto + '</span></h3>' +
       datos([['Canon', M.euros(o.renta) + '/mes'], ['Empleo', o.empleo], ['Quejas', dec(v ? v.quejas : o.quejas)], ['Agua', o.agua], ['Luz', dec(luz)]]) +
       (avisos.length ? '<ul class="sitio">' + avisos.map(a => '<li class="' + (a[0] ? 'si' : 'no') + '">' + a[1] + '</li>').join('') + '</ul>' : '') +
-      '<div class="contrato"><small>Obra ' + M.euros(o.obra) + ', entrada ' + M.euros(o.entrada) + '<br><b class="' + (salto >= 0 ? 'si' : 'no') + '">Hoy: ' + conSigno(salto) + '</b></small>' +
+      '<div class="contrato"><small>Obra ' + M.euros(o.obra) + ', entrada ' + M.euros(o.entrada) + '<br><b class="' + (salto >= 0 ? 'si' : 'no') + '">Hoy: ' + conSigno(salto) + '</b></small></div>' +
+      '<div class="contrato"><button class="boton claro" data-regatea="' + k + '"' + (o.regateada ? ' disabled' : '') + '>' + (o.regateada ? 'Regateada' : 'Regatear') + '</button>' +
       '<button class="boton' + (puede ? '' : ' claro') + '" data-oferta="' + k + '"' + (puede ? '' : ' disabled') + '>' + (v ? 'Firmar aquí' : 'Elegir parcela') + '</button></div>' +
       (puede ? '' : '<p class="nota">Necesitas ' + M.euros(o.obra) + ' en caja para la obra. Te faltan ' + M.euros(o.obra - S.caja) + '.</p>') + '</div>';
   }
+  const unoDeCada = () => 'una de cada ' + Math.round(1 / M.riesgo(S));
   const efectoPar = p => [p.renta && '+' + p.renta + ' €/mes', p.empleo && '+' + p.empleo + ' empleos', p.luz && M.signo(p.luz) + ' de luz', p.quejas && '+' + p.quejas + ' quejas'].filter(Boolean).join(', ');
+
+  const retrato = p => '<canvas class="retrato" data-retrato="' + p.tipo + (p.ampliada ? ' 1' : '') + '"></canvas>';
+  const pintaRetratos = () => $('#h-cu').querySelectorAll('[data-retrato]').forEach(c => {
+    const [tipo, mas] = c.dataset.retrato.split(' ');
+    Escenas.empresa(c, { tipo, nom: '', ampliada: !!mas }, 900);
+  });
+
+  // Regatear desde cualquier tarjeta: repinta la lista en la que está
+  function escuchaRegateo(repinta) {
+    alPulsar('[data-regatea]', b => {
+      const r = M.regatear(S, Number(b.dataset.regatea));
+      Sonido.toca(r.gana ? 'caja' : 'mal');
+      tostada(r.txt);
+      if (!r.gana && hoja) hoja.primera = undefined;
+      tras(); repinta();
+    });
+  }
 
   function pintaOfertas() {
     const libres = S.parcelas.some(p => !p.tipo);
-    let h = '<p class="parrafo">' + (libres ? 'Cambian cada mes. Elige una y el plano te dirá dónde rinde más.' : 'No te queda suelo libre. Puedes ampliar naves o tirar alguna.') + '</p>';
+    let h = '<p class="parrafo">' + (libres ? 'Cambian cada mes. Al regatear, ' + unoDeCada() + ' se va.' : 'No te queda suelo libre. Puedes ampliar naves o tirar alguna.') + '</p>';
     if (!S.ofertas.length) h += '<p class="parrafo">Este mes ya no queda nadie en la cola.</p>';
     if (libres) h += S.ofertas.map((o, k) => tarjeta(o, k)).join('');
     h += '<h3 class="tit">Quién se lleva con quién</h3><ul class="sitio">' + M.PAREJAS.map(p =>
       '<li class="' + (p.bien ? 'si' : 'no') + '">' + M.TIPOS[p.a].corto + ' + ' + M.TIPOS[p.b].corto + ': ' + efectoPar(p) + '</li>').join('') + '</ul>' +
       '<p class="nota">Cuentan las naves pegadas por un lado. La fila de arriba molesta más al barrio y la de abajo, menos.</p>';
     $('#h-cu').innerHTML = h;
+    pintaRetratos(); escuchaRegateo(pintaOfertas);
     alPulsar('[data-oferta]', b => coloca(Number(b.dataset.oferta)));
   }
 
@@ -287,7 +340,8 @@
       cu.innerHTML = S.fin ? '<p class="parrafo">Suelo libre. La partida ha terminado.</p>' :
         !S.ofertas.length ? '<p class="parrafo">Suelo urbanizable, 2.200 m². Ahora mismo no hay nadie interesado. Prueba a pasar mes.</p>' :
           una !== undefined ? tarjeta(S.ofertas[una], una, i) :
-            '<p class="parrafo">Suelo urbanizable, 2.200 m². Esto es lo que daría cada empresa justo aquí.</p>' + S.ofertas.map((o, k) => tarjeta(o, k, i)).join('');
+            '<p class="parrafo">Lo que daría cada empresa justo aquí.</p>' + S.ofertas.map((o, k) => tarjeta(o, k, i)).join('');
+      pintaRetratos(); escuchaRegateo(pintaParcela);
       alPulsar('[data-oferta]', b => {
         const r = M.firmar(S, Number(b.dataset.oferta), i);
         tostada(r.txt);
@@ -304,9 +358,10 @@
     }
 
     const T = M.TIPOS[p.tipo], a = M.ampliacion(S, i), v = M.previa(S, p, i), fuera = S.fin ? ' disabled' : '';
-    let h = '<h3 class="tit">' + p.nom + '</h3><span class="etiqueta" style="background:' + T.color + '">' + T.corto + (p.ampliada ? ' ★ ampliada' : '') + '</span><p class="parrafo">' + T.d + '</p><div class="cifras">' +
+    const vence = M.venceEn(S, p);
+    let h = retrato(p) + '<h3 class="tit">' + p.nom + '</h3><span class="etiqueta" style="background:' + T.color + '">' + T.corto + (p.ampliada ? ' ★ ampliada' : '') + '</span><p class="parrafo">' + T.d + '</p><div class="cifras">' +
       [['Canon mensual', M.euros(p.renta)], ['Te deja limpio', conSigno(M.netoDe(p) + v.renta + v.empleo * 18)], ['Empleo', p.empleo + v.empleo], ['Quejas aquí', dec(v.quejas)],
-        ['Agua / luz', p.agua + ' / ' + dec(p.luz)], ['Aquí desde', p.desde === null ? '—' : M.nombreMes(p.desde) + ' ' + M.año(S, p.desde)]]
+        ['Agua / luz', p.agua + ' / ' + dec(p.luz)], ['Contrato', vence <= 0 ? 'vencido' : vence === 1 ? 'queda 1 mes' : 'quedan ' + vence + ' meses']]
         .map(([n, x]) => '<div><small>' + n + '</small><b>' + x + '</b></div>').join('') + '</div>';
     if (v.pares.length) h += '<ul class="sitio">' + v.pares.map(x => '<li class="' + (x.bien ? 'si' : 'no') + '">' + x.t + ': ' + efectoPar(x) + '</li>').join('') + '</ul>';
     if (a) {
@@ -316,10 +371,10 @@
         '<button class="boton" id="b-ampliar"' + (puede ? '' : ' disabled') + '>Ampliar por ' + M.euros(a.precio) + '</button>' +
         (a.faltan ? '<p class="nota">Acaban de llegar: podrán ampliar en ' + a.faltan + (a.faltan > 1 ? ' meses' : ' mes') + '.</p>' : S.caja < a.precio ? '<p class="nota">Te faltan ' + M.euros(a.precio - S.caja) + '.</p>' : '') + '</div>';
     }
-    h += '<div class="botones"><button class="boton claro" id="b-canon"' + (p.revisado ? ' disabled' : fuera) + '>' + (p.revisado ? 'Canon ya revisado' : 'Subir el canon un 12 %') + '</button>' +
-      '<button class="boton rojo" id="b-derribar"' + fuera + '>Derribar</button></div>';
-    if (!p.revisado) h += '<p class="nota">Solo se puede subir una vez. Casi siempre protestan y pagan, pero uno de cada seis se marcha.</p>';
+    h += '<div class="botones"><button class="boton rojo" id="b-derribar"' + fuera + '>Derribar</button></div>';
+    h += '<p class="nota">Al acabar el contrato podrás pedir más canon o dejar que se vayan sin pagar el derribo.</p>';
     cu.innerHTML = h;
+    pintaRetratos();
 
     alPulsar('#b-ampliar', () => {
       const r = M.ampliar(S, i);
@@ -327,11 +382,6 @@
       if (!r.ok) return;
       if (!quieto) Dibujo.estrena(i);
       Sonido.toca('obra'); cierraHoja(); tras();
-    });
-    alPulsar('#b-canon', () => {
-      const r = M.subirCanon(S, i);
-      tostada(r.txt); Sonido.toca(S.parcelas[i].tipo ? 'caja' : 'mal');
-      tras(); pintaParcela();
     });
     alPulsar('#b-derribar', () => pregunta('¿Derribar ' + p.nom + '?',
       'Cuesta ' + M.euros(M.costeDerribo(S, i)) + (S.mes - p.desde < 12 && p.entrada ? ', porque en el primer año hay que devolver la entrada' : '') + '. Pierdes su canon y ' + p.empleo + ' empleos.',
@@ -343,7 +393,7 @@
   }
 
   // ---------- Paneles ----------
-  const PANELES = { ofertas: ['Ofertas', pintaOfertas], obras: ['Obras', pintaObras], sucesos: ['Sucesos', pintaSucesos], cuentas: ['Cuentas', pintaCuentas] };
+  const PANELES = { ofertas: ['Ofertas', pintaOfertas], obras: ['Obras', pintaObras], cuentas: ['Cuentas', pintaCuentas] };
   document.querySelectorAll('#barra [data-panel]').forEach(b => b.addEventListener('click', () => {
     if (!S || ocupado) return;
     const cual = b.dataset.panel;
@@ -370,14 +420,10 @@
     });
   }
 
-  function pintaSucesos() {
-    $('#h-cu').innerHTML = S.log.map(l => '<div class="suceso ' + l.clase + '"><small>' + M.nombreMes(l.mes) + ' ' + M.año(S, l.mes) + '</small>' + l.txt + '</div>').join('');
-  }
-
   function pintaCuentas() {
     const c = M.cuentas(S), t = M.totales(S);
     const fila = (n, v, cl) => '<tr' + (cl || '') + '><td>' + n + '</td><td class="' + (v >= 0 ? 'si' : 'no') + '">' + conSigno(v) + '</td></tr>';
-    let h = '<h3 class="tit">Objetivos, a ' + (S.meses - S.mes) + ' meses vista</h3>';
+    let h = '<h3 class="tit">Objetivos' + (S.sinPlazo ? '' : ', a ' + (S.meses - S.mes) + ' meses vista') + '</h3>';
     for (const x of M.objetivos(S)) {
       const f = n => (x.k === 'caja' ? M.euros(n) : n);
       h += '<div class="obra-fila"><div class="txt"><b>' + x.n + '</b><span>' + f(x.actual) + ' de ' + f(x.v) + '</span></div>' +
@@ -387,6 +433,7 @@
       '<p class="nota">' + (c.ex ? 'Vas ' + c.ex + ' punto' + (c.ex > 1 ? 's' : '') + ' por encima de la red.' : 'Agua y luz dentro del tope.') + '</p>' +
       '<div class="cifras"><div><small>Fama</small><b>' + S.fama + ' de 100</b></div><div><small>Quejas en total</small><b>' + dec(t.quejas) + '</b></div></div>' +
       '<p class="nota">La fama sube con el empleo y con los sucesos. Con más fama te ofrecen cánones mejores y se acercan los centros de datos.</p>' +
+      '<details class="noticias"><summary>Lo que ha ido pasando</summary>' + S.log.map(l => '<div class="suceso ' + l.clase + '"><small>' + M.nombreMes(l.mes) + ' ' + M.año(S, l.mes) + '</small>' + l.txt + '</div>').join('') + '</details>' +
       '<div class="botones"><button class="boton claro" id="b-sonido"></button><button class="boton claro" id="b-salir">Salir a la portada</button></div>' +
       (esDemo ? '' : '<p class="nota">La partida se guarda sola.</p>');
     $('#h-cu').innerHTML = h;
@@ -399,6 +446,8 @@
   // ---------- Cartas ----------
   function carta(html, clase) {
     const c = $('#carta');
+    escena = null;
+    if (!$('#tostada').classList.contains('logro')) $('#tostada').classList.remove('on');   // que no tape la carta
     c.className = clase || '';
     c.innerHTML = html;
     c.scrollTop = 0;
@@ -438,12 +487,14 @@
     const ev = M.sucesoPendiente(S);
     if (!ev) return;
     Sonido.toca('suceso');
-    const c = carta('<span class="etiqueta" style="background:#c4622d">Suceso</span><h2>' + ev.t + '</h2><p>' + ev.txt + '</p>' +
+    const c = carta('<canvas class="escena"></canvas><h2>' + ev.t + '</h2><p>' + ev.txt + '</p>' +
       '<div class="opciones">' + ev.ops.map((o, k) => '<button data-op="' + k + '">' + o.t + (o.d ? '<small>' + o.d + '</small>' : '') + '</button>').join('') + '</div>');
+    escena = { cv: c.querySelector('.escena'), id: ev.id };
+    Escenas.suceso(escena.cv, ev.id, 0);
     c.querySelectorAll('[data-op]').forEach(b => b.addEventListener('click', () => resuelve(Number(b.dataset.op))));
   }
 
-  const CAMBIOS = { caja: 'caja', vecinos: 'vecinos', fama: 'fama', empleo: 'empleo', agua: 'tope de agua', luz: 'tope de luz' };
+  const CAMBIOS = { caja: 'caja', vecinos: 'vecinos', fama: 'fama', empleo: 'empleo', renta: '€/mes', agua: 'tope de agua', luz: 'tope de luz' };
   function resuelve(k) {
     const r = M.resolverSuceso(S, k);
     if (S.fin) apuntaRecord();
@@ -460,7 +511,7 @@
 
   // ---------- Final ----------
   function apuntaRecord() {
-    if (esDemo) return;
+    if (esDemo || S.sinPlazo) return;
     const rec = lee(RCLAVE, {});
     if (S.estrellas > (rec[S.esc] || 0)) { rec[S.esc] = S.estrellas; escribe(RCLAVE, rec); }
   }
@@ -470,13 +521,23 @@
     const motivo = M.TEXTOS[S.motivo] || (S.estrellas >= 2 ? M.TEXTOS.finalBien : M.TEXTOS.finalMal);
     if (S.estrellas >= 2) Sonido.toca('logro');
     const c = carta('<span class="etiqueta" style="background:#2f3336">' + e.n + ' · ' + M.año(S) + '</span>' +
-      '<h2>' + ['Sin estrellas', 'Una de tres', 'Dos de tres', 'Tres de tres'][S.estrellas] + '</h2>' +
+      '<h2>' + (S.sinPlazo ? 'Hasta aquí' : ['Sin estrellas', 'Una de tres', 'Dos de tres', 'Tres de tres'][S.estrellas]) + '</h2>' +
       '<div class="estrellas">' + [0, 1, 2].map(k => '<i class="' + (k < S.estrellas ? 'si' : '') + '" style="animation-delay:' + (0.15 + k * 0.2) + 's">★</i>').join('') + '</div>' +
       '<p>' + motivo + '</p>' +
       '<table class="cuentas">' + M.objetivos(S).map(x => '<tr><td>' + x.n + '</td><td class="' + (x.hecho ? 'si' : 'no') + '">' + (x.k === 'caja' ? M.euros(x.actual) : x.actual) + '</td></tr>').join('') + '</table>' +
-      '<div class="botones"><button class="boton oxido" id="c-repite">Repetir ' + e.n + '</button><button class="boton claro" id="c-otra">Otro polígono</button><button class="boton claro" data-cierra>Ver el plano</button></div>');
+      '<div class="botones">' + (S.motivo === 'plazo' ? '<button class="boton oxido" id="c-sigue">Seguir sin plazo</button>' : '') + '<button class="boton claro" id="c-comparte">Compartir</button><button class="boton claro" id="c-repite">Repetir</button><button class="boton claro" id="c-otra">Otro polígono</button><button class="boton claro" data-cierra>Ver el plano</button></div>');
+    const cs = c.querySelector('#c-sigue');
+    if (cs) cs.addEventListener('click', () => { M.sigueSinPlazo(S); $('#telon').hidden = true; tras(); tostada('Sin plazo y sin estrellas: ahora mandas tú.'); });
+    c.querySelector('#c-comparte').addEventListener('click', comparte);
     c.querySelector('#c-otra').addEventListener('click', aPortada);
     c.querySelector('#c-repite').addEventListener('click', () => { $('#telon').hidden = true; cierraHoja(); empieza(M.nueva(esc)); encargo(); });
+  }
+
+  function comparte() {
+    const t = M.totales(S), url = 'https://javiergonzalezmartinez.github.io/poligono-tycoon/';
+    const text = 'Polígono Tycoon · ' + M.ESCENARIOS[S.esc].n + ' ' + '★'.repeat(S.estrellas) + '☆'.repeat(3 - S.estrellas) + '\n' + t.empleo + ' empleos, ' + M.euros(S.caja) + ' y vecinos ' + S.vecinos + ' de 100. ¿Lo mejoras?';
+    if (navigator.share) navigator.share({ text, url }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(() => tostada('Resultado copiado', false), () => tostada('No se ha podido copiar'));
   }
 
   // ---------- Guardado ----------
