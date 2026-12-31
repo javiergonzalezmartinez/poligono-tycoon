@@ -1,0 +1,69 @@
+# Polígono Tycoon
+
+Juego de gestión para el navegador: treinta y seis meses para llenar un polígono industrial de la comarca de Talavera de la Reina. Traes naves, traes empleo y esquivas la pancarta del barrio.
+
+![Portada del juego](capturas/portada.png)
+
+**Jugar:** https://javiergonzalezmartinez.github.io/poligono-tycoon/
+
+También funciona sin servidor: descarga el repositorio y abre `index.html`.
+
+## De qué va
+
+El alcalde te da un plano, una carpeta con el sello de la Junta y tres años. Cada parcela vacía admite una empresa y cada empresa tiene su letra pequeña:
+
+| Quién llama | Lo que paga | Lo que cuesta |
+|---|---|---|
+| Pyme de la comarca | Poco canon, mucho empleo | Casi nada. Es la columna vertebral |
+| Cervecera artesana | Buen canon, contratos a medio pueblo | Agua, olores y camiones a las siete |
+| Nave logística | Canon decente | Tráilers en la rotonda y quejas del autobús escolar |
+| Centro de datos | Entrada de lotería, canon enorme | Bebe del Tajo, pide dos líneas y deja dieciocho empleos |
+| Planta solar | Casi nada de dinero | Casi nada de quejas, y mete corriente en la red |
+
+Las cuentas se cierran con tres cosas: caja, empleo y vecinos. Pasarte de agua o de luz se paga en multa y en indignación. El barrio aguanta bastante, hasta que deja de aguantar.
+
+## Qué hay dentro
+
+- **Tres polígonos**: Buenavista (Talavera, fácil), El Henar (junto a la A-5, normal) y El Sotillo (Pepino, difícil, con poca agua y todo el mundo conociéndote).
+- **Cinco tipos de empresa** con números distintos y veintitrés nombres propios inventados.
+- **Veintitrés sucesos** con dos o tres salidas cada uno: el AVE que nunca llega, la sequía del Tajo, la pancarta en la rotonda, los 250 empleos que eran dieciocho, el socavón del acceso, el hijo del alcalde, la inspección con zapatos de vestir.
+- **Seis obras** que cambian las reglas: depuradora, subestación, parque periurbano, carril bici, rotonda de camiones y pantalla acústica.
+- **Tres estrellas por polígono** y récord guardado en el navegador. La partida se guarda sola.
+
+![Una partida avanzada](capturas/partida.png)
+
+## Cómo se juega
+
+| | Móvil |
+|---|---|
+| Ver una parcela | Tocar el plano |
+| Firmar a una empresa | Tocar la parcela y elegir oferta |
+| Cerrar el mes | Botón «Pasar mes» |
+| Obras, sucesos y cuentas | Barra de abajo |
+
+Cada mes entran los cánones y el impuesto de actividades, y salen el mantenimiento y las multas. Si un suceso te para, no puedes pasar mes hasta decidir.
+
+![Un suceso](capturas/suceso.png)
+
+## Cómo está hecho
+
+JavaScript sin bibliotecas, sin compilar y sin imágenes: naves, tejados, árboles, camiones, casas y pancartas se dibujan con código en un `canvas`. Lo único externo son dos tipos de letra de Google Fonts.
+
+| Archivo | Qué hace |
+|---|---|
+| `js/datos.js` | Empresas, polígonos, obras y los veintitrés sucesos con sus efectos. Lo primero que tocar para añadir contenido |
+| `js/motor.js` | Las reglas: ofertas, cuentas, vecinos, red y final. No toca la pantalla y se ejecuta en Node |
+| `js/dibujo.js` | El plano: parcelas, naves, patio de maniobras, camiones y el barrio de arriba |
+| `js/juego.js` | Pantallas, paneles, sucesos y guardado |
+
+## Pruebas
+
+```sh
+node --test tests/motor.test.js
+```
+
+Ocho pruebas, entre ellas un jugador automático que termina los tres polígonos. En `?demo=1` hay una partida de ejemplo ya empezada, que es la que sale en las capturas.
+
+## Créditos
+
+Homenaje a los juegos de gestión de los noventa y a los polígonos de verdad. Los polígonos, las empresas y las personas son inventados; el Tajo, la A-5 y el AVE que nunca llega, no.

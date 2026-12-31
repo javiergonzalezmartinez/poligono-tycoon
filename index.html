@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Polígono Tycoon</title>
+<meta name="description" content="Juego de gestión de un polígono industrial en la comarca de Talavera de la Reina: parcelas, naves, un gigante que bebe del Tajo y vecinos con pancarta.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Polígono Tycoon">
+<meta property="og:description" content="Treinta y seis meses para llenar el polígono sin que el barrio se te eche encima.">
+<meta property="og:image" content="https://javiergonzalezmartinez.github.io/poligono-tycoon/capturas/partida.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2f3336">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%232f3336'/%3E%3Cpath d='M6 26h28v6H6z' fill='%23c4622d'/%3E%3Cpath d='M9 14h9v10H9zM21 9h10v15H21z' fill='%23e9e5db'/%3E%3Cpath d='M21 9h10v4H21z' fill='%23f0b429'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500..800&family=Nunito+Sans:wght@400..800&display=swap">
+<link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+<div id="app">
+  <header id="marcador" hidden>
+    <div class="dato"><small>Caja</small><b id="v-caja">0 €</b></div>
+    <div class="dato"><small>Empleo</small><b id="v-empleo">0</b></div>
+    <div class="dato"><small>Vecinos</small><b id="v-vecinos">0</b><i class="barra"><i id="b-vecinos"></i></i></div>
+    <div class="dato mes"><small id="v-ano">2027</small><b id="v-mes">enero</b><i class="barra fina"><i id="b-plazo"></i></i></div>
+  </header>
+
+  <div id="red" hidden>
+    <div class="recurso"><small>Agua</small><i class="barra"><i id="b-agua"></i></i><b id="v-agua">0/100</b></div>
+    <div class="recurso"><small>Luz</small><i class="barra"><i id="b-luz"></i></i><b id="v-luz">0/100</b></div>
+  </div>
+
+  <main id="vista">
+    <canvas id="plano" tabindex="0" aria-label="Plano del polígono. Toca una parcela para ver sus ofertas o su empresa."></canvas>
+  </main>
+
+  <nav id="barra" hidden>
+    <button data-panel="obras"><svg viewBox="0 0 24 24"><path d="M3 21V9l6-4 6 4v3h6v9h-6v-5h-6v5z"/></svg>Obras</button>
+    <button data-panel="sucesos"><svg viewBox="0 0 24 24"><path d="M4 4h13l3 4-3 4H4zM4 14h16v6H4z"/></svg>Sucesos<i id="n-sucesos" hidden></i></button>
+    <button data-panel="cuentas"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4-7 4z"/></svg>Cuentas</button>
+    <button id="paso" class="fuerte">Pasar mes</button>
+  </nav>
+</div>
+
+<section id="hoja" hidden aria-label="Panel">
+  <div class="hoja-cab"><h2 id="h-tit"></h2><button id="h-x" aria-label="Cerrar panel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></div>
+  <div id="h-cu"></div>
+</section>
+
+<div id="portada">
+  <div class="por-caja">
+    <svg class="por-cielo" viewBox="0 0 400 64" aria-hidden="true">
+      <rect x="6" y="34" width="52" height="30" fill="#8d99a3"/><rect x="6" y="34" width="52" height="5" fill="#e8a33d"/>
+      <rect x="66" y="24" width="38" height="40" fill="#9aa6ae"/><rect x="66" y="24" width="38" height="4" fill="#c4622d"/>
+      <rect x="112" y="40" width="30" height="24" fill="#8d99a3"/>
+      <rect x="150" y="14" width="54" height="50" fill="#7f8b95"/><rect x="150" y="14" width="54" height="6" fill="#5aa8e0"/>
+      <rect x="212" y="32" width="34" height="32" fill="#9aa6ae"/><rect x="212" y="32" width="34" height="4" fill="#e8a33d"/>
+      <rect x="254" y="20" width="46" height="44" fill="#8d99a3"/><rect x="254" y="20" width="46" height="5" fill="#c4622d"/>
+      <rect x="308" y="38" width="34" height="26" fill="#9aa6ae"/>
+      <rect x="350" y="28" width="44" height="36" fill="#7f8b95"/><rect x="350" y="28" width="44" height="4" fill="#e8a33d"/>
+      <rect x="0" y="62" width="400" height="2" fill="#3f7d4e"/>
+    </svg>
+    <h1>Polígono <span>Tycoon</span></h1>
+    <p class="por-sub">Treinta y seis meses para llenar el polígono. Trae naves, trae empleo y no dejes que el barrio te ponga la pancarta.</p>
+    <p class="por-como">Toca una parcela para ver quién la quiere. Pasa mes para cobrar cánones y ver qué rompe.</p>
+    <div id="por-lista"></div>
+    <p class="por-pie">Naves, árboles, camiones y pancartas se dibujan con código. Nada de imágenes.</p>
+  </div>
+</div>
+
+<div id="telon" hidden><div id="carta" role="dialog" aria-modal="true" aria-labelledby="c-tit"></div></div>
+<p id="tostada" role="status" aria-live="polite"></p>
+<noscript>Este juego necesita JavaScript.</noscript>
+
+<script src="js/datos.js"></script>
+<script src="js/motor.js"></script>
+<script src="js/dibujo.js"></script>
+<script src="js/juego.js"></script>
+</body>
+</html>
