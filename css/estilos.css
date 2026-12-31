@@ -27,20 +27,19 @@ svg { width:22px; height:22px; fill:currentColor; display:block; }
 
 /* ---------- Marcador ---------- */
 #marcador {
-  flex:none; display:grid; grid-template-columns:1.15fr .8fr 1fr 1.1fr;
+  flex:none; display:grid; grid-template-columns:1.2fr .95fr 1fr 1.05fr;
   background:var(--asfalto); color:#fff; border-bottom:4px solid var(--oxido);
   padding:4px 6px 6px;
 }
-.dato { padding:2px 6px 2px 8px; min-height:46px; line-height:1.12; border-left:1px solid #ffffff1f; }
+.dato { padding:2px 5px 2px 6px; min-height:46px; line-height:1.12; border-left:1px solid #ffffff1f; }
 .dato:first-child { border-left:0; }
-.dato small { display:block; font:600 12px/1.2 'Nunito Sans',sans-serif; color:#a9b6b9; white-space:nowrap; }
+.dato small { display:block; overflow:hidden; font:600 11px/1.3 'Nunito Sans',sans-serif; color:#a9b6b9; white-space:nowrap; }
 .dato b { font-size:19px; font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .dato.mal b { color:#ff9d8f; }
 .dato.mes { border-left:1px solid #ffffff1f; }
 .dato.mes b { text-transform:capitalize; }
 .barra { display:block; height:5px; border-radius:3px; background:#ffffff26; margin-top:3px; overflow:hidden; }
 .barra i { display:block; height:100%; width:0; background:var(--ambar); border-radius:3px; transition:width .3s; }
-.barra.fina { height:3px; }
 .barra i.bien { background:#5cb87a; } .barra i.regular { background:var(--ambar); } .barra i.mal { background:#d9534f; }
 
 #red { flex:none; display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:5px 10px 6px; background:var(--asfalto2); color:#fff; }
@@ -54,7 +53,7 @@ svg { width:22px; height:22px; fill:currentColor; display:block; }
 
 /* ---------- Barra inferior ---------- */
 #barra {
-  flex:none; display:grid; grid-template-columns:repeat(3,1fr) 1.5fr; gap:4px;
+  flex:none; display:grid; grid-template-columns:repeat(4,1fr) 1.75fr; gap:3px;
   background:var(--papel); border-top:4px solid var(--asfalto); padding:5px 6px calc(6px + env(safe-area-inset-bottom));
 }
 #barra button {
@@ -62,10 +61,10 @@ svg { width:22px; height:22px; fill:currentColor; display:block; }
   gap:1px; font-size:12.5px; line-height:1.1; border-radius:11px; color:var(--asfalto);
 }
 #barra button:active { background:#e3e0d4; }
-#barra .fuerte { background:var(--oxido); color:#fff; font-size:17px; flex-direction:row; gap:6px; }
+#barra .fuerte { background:var(--oxido); color:#fff; font-size:17px; }
 #barra .fuerte:active { background:var(--oxido2); }
 #barra .fuerte:disabled { opacity:.45; }
-#n-sucesos { position:absolute; top:4px; right:calc(50% - 26px); min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--rojo); color:#fff; font:800 12px/18px 'Nunito Sans',sans-serif; }
+.globo { position:absolute; top:3px; right:calc(50% - 24px); min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--rojo); color:#fff; font:800 12px/18px 'Nunito Sans',sans-serif; }
 
 /* ---------- Hoja de panel ---------- */
 #hoja {
@@ -120,13 +119,13 @@ svg { width:22px; height:22px; fill:currentColor; display:block; }
 .obra-fila.hecha { opacity:.6; }
 
 /* ---------- Portada ---------- */
-#portada { position:fixed; inset:0; z-index:8; overflow-y:auto; display:flex; align-items:center; justify-content:center; background:linear-gradient(#243033,#3b4a4d 55%,#6b7360); }
-.por-caja { width:100%; max-width:460px; margin:0 auto; padding:22px 16px 26px; color:#fff; }
+#portada { position:fixed; inset:0; z-index:8; overflow-y:auto; display:flex;  background:linear-gradient(#243033,#3b4a4d 55%,#6b7360); }
+.por-caja { width:100%; max-width:460px; margin:auto; padding:22px 16px 26px; color:#fff; }
 .por-caja h1 { font-size:40px; line-height:1; letter-spacing:-.5px; }
 .por-caja h1 span { color:var(--ambar); }
 .por-sub { margin:10px 0 8px; font-size:15.5px; line-height:1.4; color:#d6dedd; }
 .por-como { margin:0 0 16px; font-size:13.5px; line-height:1.4; color:#a9bcb9; }
-.por-cielo { display:block; width:100%; height:auto; margin-bottom:12px; opacity:.95; }
+#vineta { display:block; width:100%; height:150px; margin-bottom:14px; border-radius:16px; }
 #por-lista { display:flex; flex-direction:column; gap:10px; }
 .por-esc { display:block; width:100%; text-align:left; background:#ffffff12; border:2px solid #ffffff2b; border-radius:16px; padding:12px 14px; color:#fff; }
 .por-esc:active { border-color:var(--ambar); }
@@ -151,8 +150,77 @@ svg { width:22px; height:22px; fill:currentColor; display:block; }
 #carta .opciones button small { display:block; font:600 12.5px/1.3 'Nunito Sans',sans-serif; color:var(--suave); margin-top:2px; }
 #carta .opciones button:disabled { opacity:.45; }
 #carta .resultado { background:#eef3ec; border-left:4px solid var(--verde); padding:9px 11px; border-radius:8px; font-size:14.5px; line-height:1.4; }
-#carta .estrellas { font-size:34px; letter-spacing:6px; color:var(--ambar); margin:4px 0 10px; }
 #carta .firma { font-size:12.5px; color:var(--suave); margin-top:10px; }
 
-#tostada { position:fixed; z-index:10; left:50%; bottom:96px; transform:translate(-50%, 12px); max-width:min(92vw, 420px); background:#23282aee; color:#fff; font-size:14px; font-weight:700; line-height:1.3; padding:8px 14px; border-radius:12px; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; text-align:center; }
+#tostada { position:fixed; z-index:7; left:50%; top:calc(118px + env(safe-area-inset-top)); width:max-content; transform:translate(-50%, -12px); max-width:min(92vw, 420px); background:#23282aee; color:#fff; font-size:14px; font-weight:700; line-height:1.3; padding:8px 14px; border-radius:12px; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; text-align:center; }
 #tostada.on { opacity:1; transform:translate(-50%, 0); }
+
+/* ---------- Objetivos en el marcador y previsión del mes ---------- */
+.dato em { font-style:normal; font-weight:800; }
+.dato em.si { color:#ffd257; }
+#barra .fuerte small { font:700 12px/1.1 'Nunito Sans',sans-serif; color:#ffe6d3; font-variant-numeric:tabular-nums; }
+#barra .fuerte small.no { background:#7a1f1f; border-radius:6px; padding:1px 6px; color:#fff; }
+
+/* ---------- Franja sobre el plano ---------- */
+#aviso { position:absolute; left:8px; right:8px; bottom:36px; display:flex; align-items:center; justify-content:center; gap:10px; min-height:42px; padding:6px 12px; border-radius:12px; background:#23282af2; color:#fff; font-size:14.5px; line-height:1.25; box-shadow:0 4px 14px #0005; pointer-events:none; }
+#aviso b { color:#ffd257; }
+#aviso.mal { background:#8f2a2af2; }
+#aviso button { pointer-events:auto; flex:none; min-height:38px; padding:0 12px; border-radius:9px; background:#ffffff26; font-size:14px; }
+
+/* ---------- El sitio, ampliar y cartas nuevas ---------- */
+.tit { font-size:17px; line-height:1.2; margin:14px 0 6px; }
+#h-cu > .tit:first-child { margin-top:0; }
+.oferta { border-left:6px solid var(--tipo, var(--raya)); }
+.contrato .si, .contrato .no { font-size:14.5px; }
+.si { color:var(--verde2); } .no { color:var(--rojo); }
+.sitio { list-style:none; margin:0 0 10px; padding:0; font-size:13.5px; font-weight:700; line-height:1.35; }
+.sitio li { padding:3px 0 3px 21px; position:relative; }
+.sitio li::before { content:'+'; position:absolute; left:0; top:4px; width:15px; height:15px; border-radius:50%; background:var(--verde); color:#fff; font:800 12px/15px 'Nunito Sans',sans-serif; text-align:center; }
+.sitio li.no::before { content:'!'; background:var(--rojo); }
+.mejora { border:2px solid var(--ambar); border-radius:14px; background:#fffaf0; padding:10px 12px; margin-top:12px; }
+.mejora h3 { font-size:16px; }
+.fila-datos { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:13.5px; margin:4px 0 9px; }
+.estrella { font-size:26px !important; color:#b9bdb8 !important; } .estrella.si { color:var(--ambar) !important; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chips span { padding:3px 10px; border-radius:9px; background:#e4efe6; font-weight:800; font-size:14px; }
+.chips .no { background:#f7e3e1; }
+.encargo { margin:0 0 4px; padding:0; list-style:none; font-weight:800; }
+.encargo li { padding:4px 0; } .encargo li::before { content:'★ '; color:var(--ambar); }
+#carta button:focus:not(:focus-visible) { outline:0; }
+
+#carta .estrellas { display:flex; gap:8px; margin:4px 0 10px; }
+#carta .estrellas i { font-style:normal; font-size:44px; line-height:1; color:#d2d0c6; animation:salta .4s ease-out backwards; }
+#carta .estrellas .si { color:var(--ambar); }
+@keyframes salta { from { transform:scale(0) rotate(-40deg); } 70% { transform:scale(1.25); } }
+
+#carta.periodico { background:#f6f1e3; border-radius:4px; }
+.periodico .cabecera { text-align:center; border-bottom:3px double var(--tinta); padding-bottom:6px; margin-bottom:10px; }
+.periodico .cabecera b { display:block; font:900 27px/1.1 Georgia,'Times New Roman',serif; }
+.periodico .cabecera small { font-size:12px; color:var(--suave); }
+#carta.periodico h2 { font:800 25px/1.12 Georgia,'Times New Roman',serif; text-align:center; }
+#foto { display:block; width:100%; margin:8px 0; filter:grayscale(1) contrast(1.15) sepia(.18); border:1px solid #8a8573; }
+.breves { margin:8px 0 0; padding:0; list-style:none; font-size:14px; line-height:1.4; }
+.breves li { border-top:1px solid #cfc7ae; padding:6px 0; }
+
+/* ---------- Portada: continuar y logros ---------- */
+.por-esc.seguir { background:var(--oxido); border-color:#e58a57; } .por-esc.seguir p { color:#fff; margin-bottom:0; } .por-esc.seguir small { color:#ffe2b8; }
+.por-esc p { font-family:'Nunito Sans',system-ui,sans-serif; font-weight:500; }
+.logros { background:#00000030; border-radius:16px; padding:0 14px; }
+.logros summary { min-height:48px; line-height:48px; font-weight:800; cursor:pointer; } .logros summary b { float:right; color:var(--ambar); }
+.logros ul { margin:0; padding:0 0 10px; list-style:none; }
+.logros li { padding:7px 0; border-top:1px solid #ffffff1f; font-size:13.5px; opacity:.6; } .logros li.si { opacity:1; }
+.logros li b, .logros li span { display:block; } .logros li.si b::before { content:'🏆 '; }
+
+/* ---------- Pantallas anchas: plano grande y panel a la derecha ---------- */
+@media (min-width:900px) {
+  #app { max-width:1180px; }
+  #hoja { left:auto; right:max(12px, calc(50% - 578px)); transform:none; width:400px; bottom:84px; height:min(76%, 720px); border-radius:18px; animation:none; }
+  .hoja-cab { border-radius:18px 18px 0 0; }
+  .por-caja { max-width:900px; } #vineta { height:230px; }
+  #por-lista { display:grid; grid-template-columns:1fr 1fr; align-items:start; } .por-esc { height:100%; } .por-esc.seguir, .logros { grid-column:1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { #hoja, #carta, #carta .estrellas i { animation:none; } }
+#aviso.arriba { bottom:auto; top:7px; }
+#tostada.logro { z-index:10; top:calc(10px + env(safe-area-inset-top)); background:#8a5a12f7; }
+.dato b.largo { font-size:16px; line-height:22px; }
+.periodico .cifras { grid-template-columns:repeat(4,auto); gap:5px; } .periodico .cifras div { padding:4px 6px; } .periodico .cifras b { font-size:14px; white-space:nowrap; }
