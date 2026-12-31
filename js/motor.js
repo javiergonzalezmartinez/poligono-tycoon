@@ -2,13 +2,16 @@
 const Motor = (() => {
   'use strict';
   const D = typeof Datos !== 'undefined' ? Datos : require('./datos.js');
-  const { TIPOS, NOMBRES, ESCENARIOS, OBRAS, SUCESOS, TEXTOS } = D;
+  const { TIPOS, SITIO, PAREJAS, NOMBRES, ESCENARIOS, OBRAS, SUCESOS, LOGROS, TEXTOS } = D;
 
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const MANTENIMIENTO = 400;      // €/mes por nave
   const IMPUESTO = 18;            // €/mes por puesto de trabajo
   const MULTA = 900;              // €/mes por punto por encima del tope
   const QUIEBRA = -60000;
+  const DERRIBO = 12000;          // € por tirar una nave
+  const PERMANENCIA = 12;         // meses en los que echar a alguien obliga a devolverle la entrada
+  const ESPERA_AMPLIAR = 3;       // meses antes de poder ampliar una nave
 
   // ---------- Utilidades ----------
   const azar = S => {
@@ -22,34 +25,60 @@ const Motor = (() => {
   const lim = (v, a, b) => v < a ? a : v > b ? b : v;
   const miles = n => String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, '.');
   const euros = n => (Math.round(n) < 0 ? '−' : '') + miles(n) + ' €';
-  const pct = n => Math.round(n * 100) + ' %';
+  const signo = n => (n > 0 ? '+' : n < 0 ? '−' : '') + String(Math.abs(n)).replace('.', ',');
 
   const nombreMes = m => MESES[((m % 12) + 12) % 12];
   const año = (S, m = S.mes) => 2027 + Math.floor(m / 12);
 
   // ---------- Crear partida ----------
-  function nueva(ide) {
+  function nueva(ide, semilla = Math.floor(Math.random() * 2 ** 31)) {
     const e = ESCENARIOS[ide];
     if (!e) throw new Error('Polígono desconocido: ' + ide);
     const S = {
       esc: ide, mes: 0, meses: e.meses,
       caja: e.caja, vecinos: e.vecinos, fama: 50,
       aguaTope: e.agua, luzTope: e.luz,
-      parcelas: Array.from({ length: e.W * e.H }, (_, i) => ({
-        i, tipo: null, nom: null, renta: 0, empleo: 0, agua: 0, luz: 0, quejas: 0, desde: null, revisado: false
-      })),
-      ofertas: [], efectos: [], log: [], usados: [],
+      parcelas: Array.from({ length: e.W * e.H }, (_, i) => vacia({ i })),
+      minCaja: e.caja, ofertas: [], efectos: [], log: [], usados: [],
       obras: {}, pendiente: null, fin: false, motivo: '', estrellas: 0,
-      sem: 20261231
+      sem: semilla | 0
     };
+    // Inquilinos heredados: llevan dos años dentro y pagan lo mínimo
+    for (const [i, tipo, nom] of e.inicio || []) {
+      const p = S.parcelas[i], T = TIPOS[tipo];
+      Object.assign(p, { tipo, nom, desde: -24 });
+      if (T) Object.assign(p, { renta: T.renta[0], empleo: T.empleo[0], agua: T.agua, luz: T.luz, quejas: T.quejas });
+    }
     generaOfertas(S);
     nota(S, e.nota, '');
     return S;
   }
 
+  function vacia(p) {
+    return Object.assign(p, {
+      tipo: null, nom: null, renta: 0, empleo: 0, agua: 0, luz: 0, quejas: 0,
+      desde: null, revisado: false, ampliada: false, entrada: 0
+    });
+  }
+
+  // Recompone una partida guardada. Devuelve null si no sirve.
+  function recupera(S) {
+    if (!S || !ESCENARIOS[S.esc] || S.fin || !Array.isArray(S.parcelas)) return null;
+    const e = ESCENARIOS[S.esc];
+    if (S.parcelas.length !== e.W * e.H || !Number.isFinite(S.caja)) return null;
+    // Las partidas de la primera versión guardaban el suceso entero, sin sus efectos
+    if (S.pendiente && S.pendiente.ev) S.pendiente = { id: S.pendiente.ev.id };
+    if (S.pendiente) {
+      const ev = SUCESOS.find(x => x.id === S.pendiente.id);
+      if (!ev) S.pendiente = null;
+      else if (ev.elige && !Number.isInteger(S.pendiente.dato)) S.pendiente.dato = ev.elige(S, H);
+    }
+    return S;
+  }
+
   // ---------- Ofertas ----------
   const PESOS = {
-    pyme: 38, cervecera: 17, logistica: 18, solar: 12, gigante: 15
+    pyme: 38, cervecera: 17, logistica: 18, solar: 12, gigante: 15, obrador: 15, reciclaje: 11, ocio: 11
   };
 
   function generaOfertas(S) {
@@ -103,7 +132,7 @@ const Motor = (() => {
     if (S.caja < o.obra) return { ok: false, txt: 'No te llega la caja para urbanizar: faltan ' + euros(o.obra - S.caja) + '.' };
     S.caja += o.entrada - o.obra;
     p.tipo = o.tipo; p.nom = o.nom; p.renta = o.renta; p.empleo = o.empleo;
-    p.agua = o.agua; p.luz = o.luz; p.quejas = o.quejas; p.desde = S.mes; p.revisado = false;
+    p.agua = o.agua; p.luz = o.luz; p.quejas = o.quejas; p.desde = S.mes; p.revisado = false; p.ampliada = false; p.entrada = o.entrada;
     S.ofertas.splice(iOferta, 1);
     nota(S, o.nom + ' firma en la parcela ' + (iParcela + 1) + '. Entrada de ' + euros(o.entrada) + ' y ' + euros(o.renta) + ' al mes.', 'dinero');
     return { ok: true, txt: o.nom + ' ya está dentro.' };
@@ -111,12 +140,49 @@ const Motor = (() => {
 
   function derribar(S, iParcela) {
     const p = S.parcelas[iParcela];
-    if (!p || !p.tipo) return { ok: false };
-    const nom = p.nom;
-    p.tipo = null; p.nom = null; p.renta = 0; p.empleo = 0; p.agua = 0; p.luz = 0; p.quejas = 0; p.desde = null;
+    if (!p || !p.tipo || p.tipo === 'obras') return { ok: false, txt: 'Eso no se puede tirar.' };
+    const nom = p.nom, coste = costeDerribo(S, iParcela);
+    if (S.caja < coste) return { ok: false, txt: 'Faltan ' + euros(coste - S.caja) + ' para el derribo.' };
+    S.caja -= coste;
+    vacia(p);
     vecinos(S, 2);
-    nota(S, 'Demueles lo de ' + nom + ' en la parcela ' + (iParcela + 1) + '. Queda suelo libre.', '');
-    return { ok: true };
+    nota(S, 'Demueles lo de ' + nom + ' en la parcela ' + (iParcela + 1) + '. Te cuesta ' + euros(coste) + ' y queda suelo libre.', '');
+    return { ok: true, txt: 'Suelo libre otra vez.' };
+  }
+
+  // Durante el primer año, echar a alguien obliga además a devolverle la entrada.
+  function costeDerribo(S, iParcela) {
+    const p = S.parcelas[iParcela];
+    return DERRIBO + (S.mes - p.desde < PERMANENCIA ? p.entrada || 0 : 0);
+  }
+
+  // ---------- Ampliar una nave ----------
+  // Qué sería de la nave ampliada y si se puede hacer ya.
+  function ampliacion(S, iParcela) {
+    const p = S.parcelas[iParcela], T = p && TIPOS[p.tipo];
+    if (!T || p.ampliada) return null;
+    return {
+      precio: T.amplia,
+      faltan: Math.max(0, ESPERA_AMPLIAR - (S.mes - p.desde)),
+      renta: Math.round(p.renta * 1.35 / 50) * 50,
+      empleo: Math.round(p.empleo * 1.4),
+      agua: Math.round(p.agua * 1.25),
+      luz: Math.round(p.luz * (p.luz < 0 ? 1.5 : 1.25)),
+      quejas: Math.round(p.quejas * 13) / 10
+    };
+  }
+
+  function ampliar(S, iParcela) {
+    const a = ampliacion(S, iParcela), p = S.parcelas[iParcela];
+    if (!a) return { ok: false, txt: 'Esa nave ya no crece más.' };
+    if (a.faltan) return { ok: false, txt: 'Acaban de llegar. Espera ' + a.faltan + (a.faltan > 1 ? ' meses.' : ' mes.') };
+    if (S.caja < a.precio) return { ok: false, txt: 'Faltan ' + euros(a.precio - S.caja) + '.' };
+    S.caja -= a.precio;
+    const mas = a.empleo - p.empleo;
+    for (const k of ['renta', 'empleo', 'agua', 'luz', 'quejas']) p[k] = a[k];
+    p.ampliada = true;
+    nota(S, 'Amplías la nave de ' + p.nom + ' (' + euros(a.precio) + '): +' + mas + ' empleos.', 'dinero');
+    return { ok: true, txt: p.nom + ' estrena nave: +' + mas + ' empleos.' };
   }
 
   function subirCanon(S, iParcela) {
@@ -125,7 +191,7 @@ const Motor = (() => {
     p.revisado = true;
     if (azar(S) < 0.18) {
       const nom = p.nom;
-      p.tipo = null; p.nom = null; p.renta = 0; p.empleo = 0; p.agua = 0; p.luz = 0; p.quejas = 0;
+      vacia(p);
       nota(S, nom + ' se pira al polígono de al lado después de la subida. Se queda la parcela ' + (iParcela + 1) + ' vacía.', 'mal');
       return { ok: true, txt: nom + ' se ha ido. A veces sale mal.' };
     }
@@ -151,20 +217,63 @@ const Motor = (() => {
     return { ok: true, txt: o.n + ' en marcha.' };
   }
 
+  // ---------- El sitio ----------
+  const vaciaOObras = p => !p.tipo || p.tipo === 'obras';
+
+  function filaDe(S, i) {
+    const e = ESCENARIOS[S.esc], f = Math.floor(i / e.W);
+    return f === 0 ? 'barrio' : f === e.H - 1 ? 'acceso' : 'medio';
+  }
+
+  // Parejas de naves pegadas que se ayudan o se estorban
+  function parejas(S) {
+    const { W } = ESCENARIOS[S.esc], lista = [];
+    S.parcelas.forEach((p, i) => {
+      if (vaciaOObras(p)) return;
+      for (const j of [(i + 1) % W ? i + 1 : -1, i + W]) {
+        const q = S.parcelas[j];
+        if (!q || vaciaOObras(q)) continue;
+        const par = PAREJAS.find(x => (x.a === p.tipo && x.b === q.tipo) || (x.a === q.tipo && x.b === p.tipo));
+        if (par) lista.push({ i, j, par });
+      }
+    });
+    return lista;
+  }
+
+  // Qué pasaría si esta oferta se instala en esta parcela: parejas nuevas y quejas reales
+  function previa(S, o, i) {
+    const con = { ...S, parcelas: S.parcelas.slice() };
+    con.parcelas[i] = { ...S.parcelas[i], ...o };
+    const pares = parejas(con).filter(x => x.i === i || x.j === i).map(x => x.par);
+    const suma = k => pares.reduce((n, x) => n + (x[k] || 0), 0);
+    return {
+      fila: filaDe(S, i), pares, renta: suma('renta'), empleo: suma('empleo'), luz: suma('luz'),
+      quejas: Math.round((quejasDe(con, con.parcelas[i], i) + suma('quejas')) * 10) / 10
+    };
+  }
+
+  function quejasDe(S, p, i) {
+    let q = p.quejas * (SITIO[filaDe(S, i)] || 1);
+    if ('pantalla' in S.obras && (p.tipo === 'cervecera' || p.tipo === 'gigante')) q *= 0.5;
+    if ('rotonda' in S.obras && p.tipo === 'logistica') q *= 0.5;
+    return q;
+  }
+
+  // Lo que deja una nave al mes, sin contar parejas ni multas
+  const netoDe = p => (vaciaOObras(p) ? 0 : p.renta + p.empleo * IMPUESTO - MANTENIMIENTO);
+
   // ---------- Cuentas ----------
   function totales(S) {
     const t = { empleo: 0, renta: 0, agua: 0, luz: 0, quejas: 0, naves: 0 };
-    for (const p of S.parcelas) {
-      if (!p.tipo || p.tipo === 'obras') continue;
+    S.parcelas.forEach((p, i) => {
+      if (vaciaOObras(p)) return;
       t.naves++; t.empleo += p.empleo; t.renta += p.renta;
       t.agua += p.agua; t.luz += p.luz;
-      let q = p.quejas;
-      if (S.obras.pantalla && (p.tipo === 'cervecera' || p.tipo === 'gigante')) q *= 0.5;
-      if (S.obras.rotonda && p.tipo === 'logistica') q *= 0.5;
-      t.quejas += q;
-    }
+      t.quejas += quejasDe(S, p, i);
+    });
+    for (const { par } of parejas(S)) for (const k of ['renta', 'empleo', 'luz', 'quejas']) t[k] += par[k] || 0;
     for (const ef of S.efectos) if (ef.k === 'quejas') t.quejas *= (1 + ef.v / 100);
-    t.quejas = Math.round(t.quejas * 10) / 10;
+    t.quejas = Math.max(0, Math.round(t.quejas * 10) / 10);
     return t;
   }
 
@@ -197,13 +306,14 @@ const Motor = (() => {
   // ---------- Pasar mes ----------
   function pasarMes(S) {
     if (S.fin) return { fin: true };
-    if (S.pendiente) return { pendiente: true, suceso: S.pendiente.ev };
+    if (S.pendiente) return { pendiente: true };
     const c = cuentas(S);
     const t = totales(S);
     S.caja += c.total;
+    S.minCaja = Math.min(S.minCaja === undefined ? S.caja : S.minCaja, S.caja);
 
     // Vecinos: la carga industrial pesa, el parque ayuda
-    const parque = S.obras.parque ? 1 : 0;
+    const parque = 'parque' in S.obras ? 1 : 0;
     const d = 3 - 0.85 * Math.sqrt(t.quejas) - c.ex * 0.6 + parque;
     vecinos(S, d);
 
@@ -222,16 +332,54 @@ const Motor = (() => {
       generaOfertas(S);
       if (azar(S) < 0.62) suceso = sacaSuceso(S);
     }
-    if (S.caja < QUIEBRA) { S.fin = true; S.motivo = 'quiebra'; }
-    else if (S.vecinos <= 0) { S.fin = true; S.motivo = 'censura'; }
-    else if (S.mes >= S.meses) { S.fin = true; S.motivo = 'plazo'; }
-    if (S.fin) cierra(S);
-    return { suceso, fin: S.fin, cuentas: c };
+    if (compruebaFin(S)) suceso = null;
+    return { suceso, fin: S.fin, cuentas: c, anuario: !S.fin && S.mes % 12 === 0 };
+  }
+
+  function compruebaFin(S) {
+    if (S.caja < QUIEBRA) S.motivo = 'quiebra';
+    else if (S.vecinos <= 0) S.motivo = 'censura';
+    else if (S.mes >= S.meses) S.motivo = 'plazo';
+    else return false;
+    S.fin = true;
+    S.pendiente = null;
+    cierra(S);
+    return true;
+  }
+
+  // ---------- La portada del periódico, cada enero ----------
+  function periodico(S) {
+    const t = totales(S), c = topes(S), v = S.vecinos, n = S.parcelas.length;
+    const estrella = S.parcelas.filter(p => !vaciaOObras(p)).sort((a, b) => netoDe(b) - netoDe(a))[0];
+    const [titular, entradilla] =
+      v < 30 ? ['El barrio dice basta', 'Los vecinos amenazan con llevar la pancarta al pleno y, si hace falta, a Toledo.'] :
+      S.caja < 0 ? ['El polígono, en números rojos', 'El gerente asegura que es «un tema contable». El banco asegura que no.'] :
+      t.naves >= n * 0.9 ? ['Colgado el cartel de completo', 'Ya no queda suelo libre y hay empresas preguntando por el aparcamiento.'] :
+      t.empleo >= 400 ? ['El polígono da trabajo a ' + t.empleo + ' personas', 'A las tres de la tarde, la rotonda parece la Gran Vía.'] :
+      v > 85 ? ['«Ojalá todos los polígonos así»', 'Una vecina de 81 años confiesa que pasea por la zona industrial «por gusto».'] :
+      t.naves < n * 0.35 ? ['Mucho cartel y poca nave', 'La oposición pregunta si los matojos tributan.'] :
+        ['Un año más, y van unos cuantos', 'El polígono crece sin prisa. El gerente promete novedades, «en breve».'];
+    const breves = [];
+    if (estrella) breves.push(estrella.nom + ' es la empresa que más deja al polígono: ' + euros(netoDe(estrella)) + ' al mes.');
+    if (t.agua > c.agua * 0.9) breves.push('El agua va justa. La Confederación «sigue el tema con interés».');
+    else if (t.luz > c.luz * 0.9) breves.push('La red eléctrica, al límite: se ruega no poner todos el microondas a las dos.');
+    if (parejas(S).filter(x => x.par.bien).length > 2) breves.push('Las naves se hacen encargos unas a otras. Los expertos lo llaman sinergia; el bar, clientela.');
+    breves.push(elige(S, ['El AVE, «cada vez más cerca», según fuentes que llevan diciéndolo desde 2009.',
+      'Sigue sin aparecer el dueño del gato de la parcela del fondo.', 'La rotonda estrena petunias. Van por la cuarta remesa.',
+      'El bar del polígono gana el concurso comarcal de torreznos.']));
+    return { año: año(S), titular, entradilla, breves, cifras: { naves: t.naves, empleo: t.empleo, caja: S.caja, vecinos: v } };
+  }
+
+  // Logros que cumple la partida ahora mismo
+  function logros(S) {
+    const t = totales(S);
+    t.parejas = parejas(S).filter(x => x.par.bien).length;
+    t.exceso = exceso(S);
+    return Object.keys(LOGROS).filter(k => LOGROS[k].ok(S, t));
   }
 
   function cierra(S) {
     S.estrellas = objetivos(S).filter(o => o.hecho).length;
-    const t = totales(S);
     const txt = S.motivo === 'quiebra' ? TEXTOS.quiebra : S.motivo === 'censura' ? TEXTOS.censura
       : S.estrellas >= 2 ? TEXTOS.finalBien : TEXTOS.finalMal;
     nota(S, txt, S.estrellas >= 2 ? 'bien' : 'mal');
@@ -247,7 +395,6 @@ const Motor = (() => {
 
   // ---------- Sucesos ----------
   function sacaSuceso(S) {
-    const e = ESCENARIOS[S.esc];
     const posibles = SUCESOS.filter(ev => {
       if (ev.cond && !ev.cond(S)) return false;
       if (S.usados.indexOf(ev.id) >= 0) return false;
@@ -257,21 +404,38 @@ const Motor = (() => {
     const bolsa = [];
     for (const ev of posibles) for (let i = 0; i < (ev.peso || 1); i++) bolsa.push(ev);
     const ev = elige(S, bolsa);
-    S.pendiente = { ev, ops: ev.ops };
+    S.pendiente = { id: ev.id };
+    if (ev.elige) S.pendiente.dato = ev.elige(S, H);
     return ev;
   }
 
+  // El suceso que espera respuesta, listo para enseñar
+  function sucesoPendiente(S) {
+    const ev = S.pendiente && SUCESOS.find(x => x.id === S.pendiente.id);
+    if (!ev) return null;
+    const txt = typeof ev.txt === 'function' ? ev.txt(S, S.pendiente.dato) : ev.txt;
+    return { id: ev.id, t: ev.t, txt, ops: ev.ops };
+  }
+
+  const foto = S => {
+    const t = totales(S), c = topes(S);
+    return { caja: S.caja, vecinos: S.vecinos, fama: S.fama, empleo: t.empleo, agua: c.agua, luz: c.luz };
+  };
+
   function resolverSuceso(S, iOpcion) {
-    if (!S.pendiente) return { ok: false };
-    const { ev, ops } = S.pendiente;
-    const op = ops[iOpcion];
+    const ev = sucesoPendiente(S);
+    const op = ev && ev.ops[iOpcion];
     if (!op) return { ok: false };
-    const txt = op.ef(S, H) || '';
+    const antes = foto(S);
+    const txt = op.ef(S, H, S.pendiente.dato) || '';
+    const despues = foto(S), cambios = {};
+    for (const k in antes) if (despues[k] !== antes[k]) cambios[k] = despues[k] - antes[k];
     S.usados.push(ev.id);
     if (S.usados.length > 9) S.usados.shift();
     S.pendiente = null;
     nota(S, ev.t + ': ' + txt, '');
-    return { ok: true, txt, titulo: ev.t };
+    compruebaFin(S);
+    return { ok: true, txt, titulo: ev.t, cambios };
   }
 
   // ---------- Ayudas que usan los sucesos ----------
@@ -284,13 +448,14 @@ const Motor = (() => {
     exceso(S) { return exceso(S); },
     euros, azar,
     nota(S, txt, clase) { nota(S, txt, clase); },
-    parcelaLibre(S) { return S.parcelas.find(p => !p.tipo); },
+    inquilino(S) { return elige(S, S.parcelas.filter(p => !vaciaOObras(p))).i; },
+    vacia(S, i) { vacia(S.parcelas[i]); },
     parcela(S, tipo, nom) {
       const p = S.parcelas.find(x => !x.tipo);
       if (!p) return null;
+      vacia(p);
       p.tipo = tipo; p.nom = nom; p.desde = S.mes;
-      if (tipo === 'obras') { p.renta = 0; p.empleo = 0; p.agua = 0; p.luz = 0; p.quejas = 0; }
-      else if (TIPOS[tipo]) {
+      if (TIPOS[tipo]) {
         const T = TIPOS[tipo];
         p.renta = entre(S, T.renta[0], T.renta[1]);
         p.empleo = entre(S, T.empleo[0], T.empleo[1]);
@@ -311,11 +476,11 @@ const Motor = (() => {
 
   // ---------- Partida de demostración (para capturas y pruebas) ----------
   function demo(ide = 'buenavista') {
-    const S = nueva(ide);
+    const S = nueva(ide, 20261231);
     S.mes = 9;
     const plan = [[0, 'pyme', 'Cerámica La Puente'], [1, 'pyme', 'Quesos del Alberche'], [2, 'cervecera', 'Cervezas El Alberche'],
       [4, 'logistica', 'Transportes A-5'], [5, 'solar', 'Huerto Solar La Jara'], [6, 'gigante', 'Granja de Datos El Granero'],
-      [9, 'pyme', 'Taller Los Navalmorales']];
+      [9, 'pyme', 'Taller Los Navalmorales'], [10, 'obrador', 'Obrador La Miga'], [3, 'ocio', 'Pádel La Nave']];
     for (const [i, tipo, nom] of plan) {
       if (!S.parcelas[i]) continue;
       const p = S.parcelas[i], T = TIPOS[tipo];
@@ -340,9 +505,9 @@ const Motor = (() => {
   }
 
   return {
-    nueva, pasarMes, firmar, derribar, subirCanon, comprarObra,
-    resolverSuceso, totales, topes, exceso, cuentas, objetivos, demo,
-    euros, miles, pct, nombreMes, año, MESES, TIPOS, ESCENARIOS, OBRAS, TEXTOS
+    nueva, recupera, pasarMes, firmar, derribar, costeDerribo, subirCanon, ampliar, ampliacion, comprarObra,
+    resolverSuceso, sucesoPendiente, periodico, logros, parejas, previa, filaDe, netoDe, totales, topes, exceso, cuentas, objetivos, demo,
+    euros, miles, signo, nombreMes, año, MESES, QUIEBRA, TIPOS, ESCENARIOS, OBRAS, PAREJAS, LOGROS, TEXTOS
   };
 })();
 if (typeof module !== 'undefined') module.exports = Motor;

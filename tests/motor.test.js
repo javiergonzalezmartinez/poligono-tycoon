@@ -68,7 +68,7 @@ test('las obras suben los topes y se pagan una sola vez', () => {
 test('los sucesos se resuelven una vez y dejan rastro', () => {
   const S = Motor.nueva('buenavista');
   S.mes = 6;
-  S.pendiente = { ev: Datos.SUCESOS[0], ops: Datos.SUCESOS[0].ops };
+  S.pendiente = { id: 'sequia' };
   const caja = S.caja;
   const r = Motor.resolverSuceso(S, 0);
   assert.ok(r.ok);
@@ -77,10 +77,101 @@ test('los sucesos se resuelven una vez y dejan rastro', () => {
   assert.ok(S.log.length >= 2);
 });
 
-test('el bot termina los tres polígonos y saca al menos una estrella en Buenavista', () => {
+const pon = (S, i, tipo) => {
+  const T = Datos.TIPOS[tipo];
+  Object.assign(S.parcelas[i], { tipo, nom: tipo + i, renta: T.renta[0], empleo: T.empleo[0], agua: T.agua, luz: T.luz, quejas: T.quejas, desde: 0 });
+};
+
+test('cada partida trae ofertas distintas y con la misma semilla se repite', () => {
+  const firma = S => S.ofertas.map(o => o.id).join();
+  assert.equal(firma(Motor.nueva('buenavista', 5)), firma(Motor.nueva('buenavista', 5)));
+  assert.ok(new Set([1, 2, 3, 4, 5].map(k => firma(Motor.nueva('buenavista', k)))).size > 1);
+});
+
+test('una partida guardada se recupera con su suceso pendiente, también la del formato antiguo', () => {
+  const S = Motor.nueva('buenavista', 5);
+  pon(S, 0, 'pyme');
+  S.pendiente = { id: 'impago', dato: 0 };
+  const R = Motor.recupera(JSON.parse(JSON.stringify(S)));
+  assert.match(Motor.sucesoPendiente(R).txt, /pyme0/);
+  assert.ok(Motor.resolverSuceso(R, 1).ok);
+  assert.equal(R.parcelas[0].tipo, null);
+
+  const vieja = JSON.parse(JSON.stringify({ ...S, pendiente: { ev: { id: 'sequia', t: 'x' }, ops: [] } }));
+  assert.ok(Motor.resolverSuceso(Motor.recupera(vieja), 0).ok);
+  assert.equal(Motor.recupera({ esc: 'nada' }), null);
+  assert.equal(Motor.recupera(null), null);
+});
+
+test('las naves pegadas se ayudan y la fila cambia las quejas', () => {
+  const S = Motor.nueva('buenavista', 5);
+  pon(S, 5, 'logistica');
+  const o = { tipo: 'pyme', renta: 1200, empleo: 32, agua: 3, luz: 5, quejas: 2 };
+  assert.equal(Motor.previa(S, o, 1).renta, 250);
+  assert.equal(Motor.previa(S, o, 1).quejas, 3);
+  assert.equal(Motor.previa(S, o, 9).quejas, 1.4);
+  assert.equal(Motor.previa(S, o, 0).renta, 0);
+  // la 4 y la 3 son consecutivas, pero están en filas distintas
+  pon(S, 3, 'pyme'); pon(S, 4, 'pyme');
+  assert.deepEqual(Motor.parejas(S).map(x => [x.i, x.j]), [[4, 5]]);
+  assert.equal(Motor.totales(S).renta, 1200 * 2 + 3000 + 250);
+});
+
+test('ampliar cuesta dinero, pide unos meses y solo se hace una vez', () => {
+  const S = Motor.nueva('buenavista', 5);
+  pon(S, 5, 'pyme');
+  assert.equal(Motor.ampliar(S, 5).ok, false);
+  S.mes = 3;
+  const caja = S.caja;
+  assert.ok(Motor.ampliar(S, 5).ok);
+  assert.equal(S.caja, caja - Datos.TIPOS.pyme.amplia);
+  assert.equal(S.parcelas[5].empleo, 45);
+  assert.equal(Motor.ampliar(S, 5).ok, false);
+});
+
+test('firmar y derribar enseguida no da dinero', () => {
+  const S = Motor.nueva('buenavista', 5);
+  S.caja = 900000;
+  Motor.firmar(S, 0, 0);
+  Motor.derribar(S, 0);
+  assert.ok(S.caja < 900000);
+});
+
+test('una obra comprada en el primer mes funciona', () => {
+  const S = Motor.nueva('henar', 5);
+  pon(S, 5, 'logistica');
+  const antes = Motor.totales(S).quejas;
+  Motor.comprarObra(S, 'rotonda');
+  assert.equal(Motor.totales(S).quejas, antes / 2);
+});
+
+test('todas las opciones de todos los sucesos funcionan con el polígono lleno y vacío', () => {
+  for (const ev of Datos.SUCESOS) for (const lleno of [true, false]) ev.ops.forEach((_, k) => {
+    const S = Motor.nueva('buenavista', 5);
+    Object.keys(Datos.TIPOS).forEach((t, i) => pon(S, i, t));
+    if (lleno) for (let i = 8; i < 12; i++) pon(S, i, 'pyme');
+    S.pendiente = { id: ev.id, dato: ev.elige && ev.elige(S, { inquilino: () => 0 }) };
+    const s = Motor.sucesoPendiente(S);
+    const r = Motor.resolverSuceso(S, k);
+    assert.ok(r.ok && r.txt.length > 10, ev.id);
+    assert.ok(!/undefined|NaN|=>/.test(s.txt + r.txt), ev.id);
+    assert.ok(Number.isFinite(S.caja) && Number.isFinite(Motor.cuentas(S).total), ev.id);
+  });
+});
+
+test('el periódico sale cada enero', () => {
+  const S = Motor.nueva('buenavista', 5);
+  S.mes = 11;
+  assert.ok(Motor.pasarMes(S).anuario);
+  const n = Motor.periodico(S);
+  assert.equal(n.año, 2028);
+  assert.ok(n.titular && n.breves.length);
+});
+
+test('el bot termina todos los polígonos y saca al menos una estrella en Buenavista', () => {
   const resultados = {};
   for (const ide in Datos.ESCENARIOS) {
-    const S = Motor.nueva(ide);
+    const S = Motor.nueva(ide, 20261231);
     juega(S);
     assert.ok(S.fin, ide + ' no termina');
     assert.ok(S.mes <= Datos.ESCENARIOS[ide].meses, ide);
@@ -88,7 +179,6 @@ test('el bot termina los tres polígonos y saca al menos una estrella en Buenavi
     assert.ok(S.vecinos >= 0 && S.vecinos <= 100, ide);
     resultados[ide] = { estrellas: S.estrellas, caja: S.caja, empleo: Motor.totales(S).empleo, motivo: S.motivo };
   }
-  console.log(resultados);
   assert.ok(resultados.buenavista.estrellas >= 1, 'Buenavista debería sacar al menos una estrella');
 });
 
