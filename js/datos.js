@@ -95,7 +95,7 @@ const Datos = (() => {
       mods: {},
       objetivos: [
         { k: 'empleo', v: 450, n: '450 puestos de trabajo' },
-        { k: 'caja', v: 420000, n: '420.000 € en caja' },
+        { k: 'caja', v: 480000, n: '480.000 € en caja' },
         { k: 'vecinos', v: 55, n: 'Vecinos por encima de 55' }
       ]
     },
@@ -106,7 +106,7 @@ const Datos = (() => {
       mods: { renta: { logistica: 1.18 }, quejas: { logistica: 1.35 } },
       objetivos: [
         { k: 'empleo', v: 600, n: '600 puestos de trabajo' },
-        { k: 'caja', v: 620000, n: '620.000 € en caja' },
+        { k: 'caja', v: 750000, n: '750.000 € en caja' },
         { k: 'vecinos', v: 50, n: 'Vecinos por encima de 50' }
       ]
     },
@@ -128,7 +128,7 @@ const Datos = (() => {
       mods: {},
       objetivos: [
         { k: 'empleo', v: 480, n: '480 puestos de trabajo' },
-        { k: 'caja', v: 420000, n: '420.000 € en caja' },
+        { k: 'caja', v: 460000, n: '460.000 € en caja' },
         { k: 'vecinos', v: 50, n: 'Vecinos por encima de 50' }
       ]
     },
@@ -140,9 +140,9 @@ const Datos = (() => {
       inicio: [[0, 'reciclaje', 'Desguace El Tornillo'], [1, 'logistica', 'Mudanzas Dos Riberas'], [2, 'logistica', 'Transportes A-5'],
         [9, 'obras', 'Rotonda sin terminar'], [10, 'pyme', 'Plásticos Torrehierro'], [13, 'pyme', 'Hormigones Tajo'], [18, 'ocio', 'Bolera El Pleno']],
       objetivos: [
-        { k: 'empleo', v: 800, n: '800 puestos de trabajo' },
-        { k: 'caja', v: 900000, n: '900.000 € en caja' },
-        { k: 'vecinos', v: 45, n: 'Vecinos por encima de 45' }
+        { k: 'empleo', v: 850, n: '850 puestos de trabajo' },
+        { k: 'caja', v: 1200000, n: '1.200.000 € en caja' },
+        { k: 'vecinos', v: 55, n: 'Vecinos por encima de 55' }
       ]
     }
   };
@@ -157,11 +157,48 @@ const Datos = (() => {
     pantalla: { n: 'Pantalla acústica', precio: 30000, d: 'La mitad de quejas de la cervecera y del centro de datos.', pantalla: true }
   };
 
+  // ---------- Encargos del alcalde ----------
+  // vale(S, m) dice si tiene sentido ahora; meta(S, m) fija la cifra; va(S, m) mide cómo va. m: medidas de la partida.
+  const ENCARGOS = {
+    tipo: { n: (e) => e.meta + (e.meta > 1 ? ' empresas' : ' empresa') + ' de tipo ' + TIPOS[e.tipo].corto, vale: (S, m) => m.libres >= 3, meta: (S, m, e) => m.tipos[e.tipo] + 1, va: (S, m, e) => m.tipos[e.tipo] },
+    parejas: { n: e => e.meta + ' parejas de naves que se ayuden', vale: (S, m) => m.libres >= 2 && m.naves >= 2, meta: (S, m) => m.parejas + 2, va: (S, m) => m.parejas },
+    empleo: { n: e => 'Llegar a ' + e.meta + ' empleos', vale: (S, m) => m.naves >= 3, meta: (S, m) => Math.ceil((m.empleo + 45) / 10) * 10, va: (S, m) => m.empleo },
+    vecinos: { n: e => 'Vecinos en ' + e.meta + ' o más', vale: S => S.vecinos < 75, meta: S => S.vecinos + 10, va: S => S.vecinos },
+    ampliar: { n: e => e.meta + (e.meta > 1 ? ' naves ampliadas' : ' nave ampliada'), vale: (S, m) => m.naves >= 5 && m.naves - m.ampliadas >= 2, meta: (S, m) => m.ampliadas + 1 + (S.mes > 18 ? 1 : 0), va: (S, m) => m.ampliadas }
+  };
+
+  // Probabilidad de que un inquilino se vaya si le pides más
+  const riesgo = S => Math.max(0.1, 0.4 - S.fama / 350);
+
   // ---------- Sucesos ----------
   // ef(S, H) devuelve el texto del resultado. H trae los cambios: H.dinero, H.vecinos,
   // H.tope, H.fama, H.efecto, H.parcela, H.vacia, H.nota.
   // Si el suceso va de una empresa concreta, elige(S, H) devuelve su parcela: llega a txt y a ef como tercer dato.
+  // Con qué se presenta cada inquilino a renovar
+  const DETALLES = ['unas pastas', 'una caja de mantecados', 'medio queso', 'un bolígrafo con su logo', 'un calendario del año pasado', 'un botijo'];
+  const detalle = (S, i) => DETALLES[(i * 5 + (S.parcelas[i].desde || 0) + 24) % DETALLES.length];
+
+  // t, d y txt pueden ser funciones de (S, dato). forzado: no sale por sorteo, lo pide el motor.
   const SUCESOS = [
+    {
+      id: 'renovar', t: 'Se acaba un contrato', forzado: true,
+      txt: (S, i) => { const p = S.parcelas[i]; return p.nom + ' termina contrato y quiere hablar. Paga ' + p.renta + ' € al mes, da ' + p.empleo + ' empleos y ha traído ' + detalle(S, i) + '.'; },
+      ops: [
+        { t: 'Renovar igual', d: 'Otro año y medio, y todos contentos.', ef: (S, H, i) => { H.renueva(S, i); H.fama(S, 2); return S.parcelas[i].nom + ' firma sin leer. Te quedas ' + detalle(S, i) + '.'; } },
+        { t: 'Pedir un 15 % más', d: S => 'Uno de cada ' + Math.round(1 / riesgo(S)) + ' se marcha. Con más fama, menos.', ef: (S, H, i) => {
+          const p = S.parcelas[i], nom = p.nom, trae = detalle(S, i);
+          if (H.azar(S) < riesgo(S)) { H.vacia(S, i); return nom + ' se levanta, recoge lo que traía (' + trae + ') y se va al polígono de al lado. La parcela ' + (i + 1) + ' queda libre.'; }
+          H.renueva(S, i); p.renta = Math.round(p.renta * 1.15 / 50) * 50;
+          return 'Suspiran, miran al techo y firman. Se llevan de vuelta ' + trae + '.';
+        } },
+        { t: 'Rebaja si hacen menos ruido', d: 'Un 10 % menos de canon y un tercio menos de quejas.', ef: (S, H, i) => {
+          const p = S.parcelas[i]; H.renueva(S, i); p.renta = Math.round(p.renta * 0.9 / 50) * 50;
+          if (p.quejas > 0) p.quejas = Math.round(p.quejas * 6.6) / 10;
+          H.vecinos(S, 3); return 'Ponen burletes, gomas y un cartel que dice «Shhh». El barrio lo nota.';
+        } },
+        { t: 'No renovar', d: 'La parcela queda libre, sin pagar derribo.', ef: (S, H, i) => { const nom = S.parcelas[i].nom; H.vacia(S, i); H.fama(S, -2); return nom + ' desmonta en un fin de semana. Se dejan un extintor y media palmera.'; } }
+      ]
+    },
     {
       id: 'sequia', t: 'El Tajo viene seco', peso: 3,
       txt: 'La Confederación avisa: este año el embalse no da para todos. Te llega un papel que dice «reducción del 35 % en usos industriales» y una nota manuscrita que dice «ya nos conocemos».',
@@ -495,8 +532,27 @@ const Datos = (() => {
     obras: { n: 'Inaugurador en serie', d: 'Las seis obras hechas', ok: S => Object.keys(OBRAS).every(k => k in S.obras) },
     querido: { n: 'Te saludan en la panadería', d: 'Vecinos por encima de 90 con ocho naves o más', ok: (S, t) => S.vecinos > 90 && t.naves >= 8 },
     millon: { n: 'El millón', d: 'Un millón de euros en caja', ok: S => S.caja >= 1e6 },
-    cuerda: { n: 'En la cuerda floja', d: 'Saca dos estrellas después de haber debido 20.000 €', ok: S => S.fin && S.estrellas >= 2 && S.minCaja <= -20000 },
-    pleno: { n: 'Tres de tres', d: 'Cumple los tres objetivos de un polígono', ok: S => S.fin && S.estrellas === 3 }
+    cuerda: { n: 'En la cuerda floja', d: 'Saca dos estrellas después de haber debido 20.000 €', ok: S => S.fin && !S.sinPlazo && S.estrellas >= 2 && S.minCaja <= -20000 },
+    pleno: { n: 'Tres de tres', d: 'Cumple los tres objetivos de un polígono', ok: S => S.fin && !S.sinPlazo && S.estrellas === 3 },
+    cumplidor: { n: 'Palabra de gerente', d: 'Cumple cinco encargos del alcalde en una partida', ok: S => (S.cumplidos || 0) >= 5 },
+    regateo: { n: 'Zoco de Talavera', d: 'Gana tres regateos en una partida', ok: S => (S.regateos || 0) >= 3 }
+  };
+
+  // Ilustración de cada suceso: fondo y piezas de izquierda a derecha (js/escenas.js)
+  const ESCENAS = {
+    renovar: ['oficina', 'papeles', 'gente', 'dinero'], sequia: ['verano', 'sol', 'rio', 'cartel'], ave: ['dia', 'cartel', 'tren', 'obra'],
+    pancarta: ['dia', 'gente', 'pancarta', 'gente'], promesa: ['oficina', 'camara', 'gigante', 'papeles'], inspeccion: ['oficina', 'papeles', 'gente', 'gota'],
+    socavon: ['dia', 'camion', 'obra', 'cartel'], fondo: ['tarde', 'dinero', 'gente', 'cartel'], youtuber: ['dia', 'dron', 'camara', 'gente'],
+    apagon: ['noche', 'rayo', 'gigante', 'cable'], subvencion: ['oficina', 'papeles', 'dinero', 'papeles'], ampliacion: ['dia', 'cervecera', 'gota', 'obra'],
+    vertido: ['dia', 'rio', 'gente', 'cartel'], camiones: ['dia', 'camion', 'camion', 'cartel'], hijo: ['oficina', 'gente', 'papeles', 'dinero'],
+    feria: ['dia', 'carpa', 'gente', 'carpa'], conejos: ['dia', 'conejo', 'solar', 'conejo'], tormenta: ['tormenta', 'rayo', 'pyme', 'gota'],
+    impago: ['oficina', 'papeles', 'dinero', 'gente'], dron: ['dia', 'dron', 'gente', 'dron'], frio: ['invierno', 'copo', 'pyme', 'cable'],
+    okupa: ['noche', 'pyme', 'gente', 'cartel'], visita: ['dia', 'gente', 'gente', 'obrador'], mondas: ['dia', 'carnero', 'carpa', 'gente'],
+    ferias: ['noche', 'carpa', 'gente', 'carpa'], navidad: ['invierno', 'copo', 'regalo', 'gente'], elecciones: ['dia', 'camara', 'gente', 'cartel'],
+    calor: ['verano', 'sol', 'logistica', 'gota'], ciguena: ['tarde', 'pyme', 'ciguena', 'gente'], huelga: ['tarde', 'camion', 'gente', 'camion'],
+    torneo: ['dia', 'copa', 'ocio', 'gente'], chatarra: ['tarde', 'reciclaje', 'fuego', 'gente'], pedido: ['oficina', 'regalo', 'obrador', 'gente'],
+    mural: ['dia', 'azulejo', 'gente', 'azulejo'], cobre: ['noche', 'cable', 'cartel', 'gente'], virus: ['oficina', 'portatil', 'gente', 'portatil'],
+    fp: ['dia', 'gente', 'pyme', 'papeles'], jabali: ['dia', 'cartel', 'jabali', 'camion']
   };
 
   const TEXTOS = {
@@ -507,6 +563,6 @@ const Datos = (() => {
     censura: 'Los vecinos se organizan, el pleno pide responsabilidades y te retiran el encargo. La pancarta se queda puesta.'
   };
 
-  return { TIPOS, SITIO, PAREJAS, NOMBRES, ESCENARIOS, OBRAS, SUCESOS, LOGROS, TEXTOS };
+  return { TIPOS, SITIO, PAREJAS, NOMBRES, ESCENARIOS, OBRAS, ENCARGOS, SUCESOS, riesgo, LOGROS, ESCENAS, TEXTOS };
 })();
 if (typeof module !== 'undefined') module.exports = Datos;

@@ -224,3 +224,18 @@ svg { width:22px; height:22px; fill:currentColor; display:block; }
 #tostada.logro { z-index:10; top:calc(10px + env(safe-area-inset-top)); background:#8a5a12f7; }
 .dato b.largo { font-size:16px; line-height:22px; }
 .periodico .cifras { grid-template-columns:repeat(4,auto); gap:5px; } .periodico .cifras div { padding:4px 6px; } .periodico .cifras b { font-size:14px; white-space:nowrap; }
+
+/* ---------- Encargo, tendencia e ilustraciones ---------- */
+#encargo { flex:none; display:flex; align-items:center; gap:8px; width:100%; min-height:36px; padding:4px 10px; background:#e8a33d; color:#2b2113; font:700 13.5px/1.2 'Nunito Sans',sans-serif; text-align:left; }
+#encargo b { font-size:13px; } #encargo span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #encargo i { font-style:normal; font-weight:800; background:#2b2113; color:#ffe2ab; border-radius:8px; padding:2px 8px; }
+#encargo.vacio { background:#565e60; color:#d5dcdc; font-weight:600; }
+#v-tend { font-size:13px; } #v-tend.sube { color:#7fd49a; } #v-tend.baja { color:#ff9d8f; }
+#barra { grid-template-columns:repeat(3,1fr) 1.6fr; } #barra button { font-size:13.5px; }
+.oferta { border-left-width:2px; overflow:hidden; }
+.retrato { display:block; width:calc(100% + 24px); height:92px; margin:-10px -12px 9px; }
+#h-cu > .retrato { width:calc(100% + 28px); margin:-12px -14px 10px; }
+.oferta .contrato + .contrato { margin-top:9px; } .contrato .boton { flex:1; padding:0 8px; }
+.escena { display:block; width:calc(100% + 32px); height:118px; margin:-16px -16px 12px; border-radius:18px 18px 0 0; }
+.noticias { margin-top:14px; } .noticias summary { min-height:44px; line-height:44px; font-weight:800; cursor:pointer; }
+#tostada { z-index:10; }
+@media (max-width:379px) { .dato { padding:2px 3px 2px 5px; } .dato small { font-size:10px; } .dato b { font-size:16.5px; line-height:22px; } .dato b.largo { font-size:14px; } #v-tend { font-size:11px; } }

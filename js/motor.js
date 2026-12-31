@@ -2,7 +2,7 @@
 const Motor = (() => {
   'use strict';
   const D = typeof Datos !== 'undefined' ? Datos : require('./datos.js');
-  const { TIPOS, SITIO, PAREJAS, NOMBRES, ESCENARIOS, OBRAS, SUCESOS, LOGROS, TEXTOS } = D;
+  const { TIPOS, SITIO, PAREJAS, NOMBRES, ESCENARIOS, OBRAS, ENCARGOS, SUCESOS, riesgo, LOGROS, TEXTOS } = D;
 
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const MANTENIMIENTO = 400;      // €/mes por nave
@@ -11,6 +11,7 @@ const Motor = (() => {
   const QUIEBRA = -60000;
   const DERRIBO = 12000;          // € por tirar una nave
   const PERMANENCIA = 12;         // meses en los que echar a alguien obliga a devolverle la entrada
+  const CONTRATO = 18;            // meses que dura un contrato
   const ESPERA_AMPLIAR = 3;       // meses antes de poder ampliar una nave
 
   // ---------- Utilidades ----------
@@ -46,7 +47,7 @@ const Motor = (() => {
     // Inquilinos heredados: llevan dos años dentro y pagan lo mínimo
     for (const [i, tipo, nom] of e.inicio || []) {
       const p = S.parcelas[i], T = TIPOS[tipo];
-      Object.assign(p, { tipo, nom, desde: -24 });
+      Object.assign(p, { tipo, nom, desde: -24, vence: 5 + i % 9 });
       if (T) Object.assign(p, { renta: T.renta[0], empleo: T.empleo[0], agua: T.agua, luz: T.luz, quejas: T.quejas });
     }
     generaOfertas(S);
@@ -57,7 +58,7 @@ const Motor = (() => {
   function vacia(p) {
     return Object.assign(p, {
       tipo: null, nom: null, renta: 0, empleo: 0, agua: 0, luz: 0, quejas: 0,
-      desde: null, revisado: false, ampliada: false, entrada: 0
+      desde: null, vence: null, ampliada: false, entrada: 0
     });
   }
 
@@ -66,6 +67,7 @@ const Motor = (() => {
     if (!S || !ESCENARIOS[S.esc] || S.fin || !Array.isArray(S.parcelas)) return null;
     const e = ESCENARIOS[S.esc];
     if (S.parcelas.length !== e.W * e.H || !Number.isFinite(S.caja)) return null;
+    if (S.encargo && !ENCARGOS[S.encargo.k]) S.encargo = null;
     // Las partidas de la primera versión guardaban el suceso entero, sin sus efectos
     if (S.pendiente && S.pendiente.ev) S.pendiente = { id: S.pendiente.ev.id };
     if (S.pendiente) {
@@ -101,6 +103,7 @@ const Motor = (() => {
         if (e.mods && e.mods.seco) p *= 0.5;
       }
       if (t === 'solar' && S.mes < 2) p *= 0.5;
+      if (S.encargo && S.encargo.tipo === t) p *= 2.5;   // el alcalde también hace llamadas
       for (let i = 0; i < Math.max(1, Math.round(p)); i++) lista.push(t);
     }
     return elige(S, lista);
@@ -125,14 +128,14 @@ const Motor = (() => {
     };
   }
 
-  // ---------- Firmar, derribar, subir canon ----------
+  // ---------- Firmar y derribar ----------
   function firmar(S, iOferta, iParcela) {
     const o = S.ofertas[iOferta], p = S.parcelas[iParcela];
     if (!o || !p || p.tipo) return { ok: false, txt: 'Esa parcela ya está ocupada.' };
     if (S.caja < o.obra) return { ok: false, txt: 'No te llega la caja para urbanizar: faltan ' + euros(o.obra - S.caja) + '.' };
     S.caja += o.entrada - o.obra;
     p.tipo = o.tipo; p.nom = o.nom; p.renta = o.renta; p.empleo = o.empleo;
-    p.agua = o.agua; p.luz = o.luz; p.quejas = o.quejas; p.desde = S.mes; p.revisado = false; p.ampliada = false; p.entrada = o.entrada;
+    p.agua = o.agua; p.luz = o.luz; p.quejas = o.quejas; p.desde = S.mes; p.vence = S.mes + CONTRATO; p.ampliada = false; p.entrada = o.entrada;
     S.ofertas.splice(iOferta, 1);
     nota(S, o.nom + ' firma en la parcela ' + (iParcela + 1) + '. Entrada de ' + euros(o.entrada) + ' y ' + euros(o.renta) + ' al mes.', 'dinero');
     return { ok: true, txt: o.nom + ' ya está dentro.' };
@@ -185,21 +188,68 @@ const Motor = (() => {
     return { ok: true, txt: p.nom + ' estrena nave: +' + mas + ' empleos.' };
   }
 
-  function subirCanon(S, iParcela) {
-    const p = S.parcelas[iParcela];
-    if (!p || !p.tipo || p.tipo === 'obras' || p.revisado) return { ok: false, txt: 'Ese contrato ya está revisado.' };
-    p.revisado = true;
-    if (azar(S) < 0.18) {
-      const nom = p.nom;
-      vacia(p);
-      nota(S, nom + ' se pira al polígono de al lado después de la subida. Se queda la parcela ' + (iParcela + 1) + ' vacía.', 'mal');
-      return { ok: true, txt: nom + ' se ha ido. A veces sale mal.' };
+  // ---------- Regatear ----------
+  // Una vez por oferta: más entrada, o se va a otro polígono
+  function regatear(S, iOferta) {
+    const o = S.ofertas[iOferta];
+    if (!o || o.regateada) return { ok: false, txt: 'Esa oferta ya no se mueve.' };
+    if (azar(S) < riesgo(S)) {
+      S.ofertas.splice(iOferta, 1);
+      nota(S, o.nom + ' se cansa del regateo y se va.', 'mal');
+      return { ok: true, gana: false, txt: o.nom + ' se ofende y se va.' };
     }
-    const sube = Math.round(p.renta * 0.12 / 50) * 50;
-    p.renta += sube;
-    p.quejas += 1;
-    nota(S, 'Subes el canon a ' + p.nom + ': +' + euros(sube) + ' al mes.', 'dinero');
-    return { ok: true, txt: '+' + euros(sube) + ' al mes. Protestan un poco y pagan.' };
+    const mas = Math.round(o.entrada * 0.15 / 1000) * 1000;
+    o.entrada += mas; o.regateada = true;
+    S.regateos = (S.regateos || 0) + 1;
+    return { ok: true, gana: true, txt: 'Aceptan: ' + euros(mas) + ' más de entrada.' };
+  }
+
+  // ---------- Encargos ----------
+  function medidas(S) {
+    const t = totales(S), tipos = {};
+    for (const k in TIPOS) tipos[k] = S.parcelas.filter(p => p.tipo === k).length;
+    return { ...t, tipos, libres: S.parcelas.filter(p => !p.tipo).length, parejas: parejas(S).filter(x => x.par.bien).length, ampliadas: S.parcelas.filter(p => p.ampliada).length };
+  }
+
+  function nuevoEncargo(S) {
+    const m = medidas(S), libres = Object.keys(ENCARGOS).filter(k => k !== S.ultimoEncargo && ENCARGOS[k].vale(S, m));
+    if (!libres.length || queda(S) < 4) { S.encargo = null; return; }
+    const e = { k: elige(S, libres), hasta: S.mes + 6 };
+    if (e.k === 'tipo') e.tipo = elige(S, ['pyme', 'pyme', 'cervecera', 'logistica', 'obrador', 'reciclaje', 'ocio', 'solar']);
+    e.meta = ENCARGOS[e.k].meta(S, m, e);
+    e.premio = elige(S, [{ caja: 24000 }, { caja: 18000, vecinos: 4 }, { caja: 14000, fama: 8 }]);
+    S.encargo = e; S.ultimoEncargo = e.k;
+  }
+
+  // El encargo listo para enseñar, o null
+  function encargo(S) {
+    const e = S.encargo;
+    if (!e) return null;
+    const premio = [e.premio.caja && '+' + euros(e.premio.caja), e.premio.vecinos && '+' + e.premio.vecinos + ' vecinos', e.premio.fama && '+' + e.premio.fama + ' fama'].filter(Boolean).join(', ');
+    return { n: ENCARGOS[e.k].n(e), va: ENCARGOS[e.k].va(S, medidas(S), e), meta: e.meta, quedan: e.hasta - S.mes, premio };
+  }
+
+  // Cobra el encargo si ya está hecho. Se mira después de cada decisión.
+  function cobraEncargo(S) {
+    const e = encargo(S);
+    if (!e || S.fin || e.va < e.meta) return null;
+    const p = S.encargo.premio;
+    S.caja += p.caja || 0; vecinos(S, p.vecinos || 0); S.fama = lim(S.fama + (p.fama || 0), 0, 100);
+    S.encargo = null; S.cumplidos = (S.cumplidos || 0) + 1;
+    nota(S, 'Encargo cumplido: ' + e.n + '. ' + e.premio + '.', 'bien');
+    return e;
+  }
+
+  // ---------- Contratos ----------
+  const venceEn = (S, p) => (p.vence === undefined || p.vence === null ? p.desde + CONTRATO : p.vence) - S.mes;
+  const queda = S => (S.sinPlazo ? 999 : S.meses - S.mes);
+
+  // Termina el plazo, pero el polígono sigue
+  function sigueSinPlazo(S) {
+    if (S.motivo !== 'plazo') return false;
+    S.fin = false; S.sinPlazo = true; S.motivo = '';
+    generaOfertas(S);
+    return true;
   }
 
   // ---------- Obras ----------
@@ -303,6 +353,13 @@ const Motor = (() => {
     return { filas, total, ex };
   }
 
+  // Lo que se moverán los vecinos al cerrar el mes. Cuanto más contentos están, más cuesta contentarlos.
+  function tendencia(S) {
+    const parque = 'parque' in S.obras ? 1 : 0;
+    const base = 3 - Math.max(0, S.vecinos - 65) / 14;
+    return Math.round(base - 0.85 * Math.sqrt(totales(S).quejas) - exceso(S) * 0.6 + parque);
+  }
+
   // ---------- Pasar mes ----------
   function pasarMes(S) {
     if (S.fin) return { fin: true };
@@ -313,9 +370,7 @@ const Motor = (() => {
     S.minCaja = Math.min(S.minCaja === undefined ? S.caja : S.minCaja, S.caja);
 
     // Vecinos: la carga industrial pesa, el parque ayuda
-    const parque = 'parque' in S.obras ? 1 : 0;
-    const d = 3 - 0.85 * Math.sqrt(t.quejas) - c.ex * 0.6 + parque;
-    vecinos(S, d);
+    vecinos(S, tendencia(S));
 
     // Fama: se acerca al empleo que tienes, con suavidad
     const objetivo = lim(38 + t.empleo / 14, 0, 100);
@@ -328,9 +383,14 @@ const Motor = (() => {
     nota(S, 'Mes cerrado: ' + (c.total >= 0 ? '+' : '') + euros(c.total) + '.', c.total >= 0 ? 'bien' : 'mal');
 
     let suceso = null;
-    if (S.mes < S.meses) {
+    if (queda(S) > 0) {
+      if (S.encargo && S.mes >= S.encargo.hasta) { nota(S, 'Se pasa el plazo del encargo: ' + encargo(S).n + '.', 'mal'); S.encargo = null; }
+      else if (!S.encargo) nuevoEncargo(S);
       generaOfertas(S);
-      if (azar(S) < 0.62) suceso = sacaSuceso(S);
+      // Un contrato que vence va por delante del sorteo
+      const vencido = queda(S) > 1 ? S.parcelas.find(p => !vaciaOObras(p) && venceEn(S, p) <= 0) : null;
+      if (vencido) { S.pendiente = { id: 'renovar', dato: vencido.i }; suceso = true; }
+      else if (azar(S) < 0.45) suceso = sacaSuceso(S);
     }
     if (compruebaFin(S)) suceso = null;
     return { suceso, fin: S.fin, cuentas: c, anuario: !S.fin && S.mes % 12 === 0 };
@@ -339,7 +399,7 @@ const Motor = (() => {
   function compruebaFin(S) {
     if (S.caja < QUIEBRA) S.motivo = 'quiebra';
     else if (S.vecinos <= 0) S.motivo = 'censura';
-    else if (S.mes >= S.meses) S.motivo = 'plazo';
+    else if (queda(S) <= 0) S.motivo = 'plazo';
     else return false;
     S.fin = true;
     S.pendiente = null;
@@ -396,7 +456,7 @@ const Motor = (() => {
   // ---------- Sucesos ----------
   function sacaSuceso(S) {
     const posibles = SUCESOS.filter(ev => {
-      if (ev.cond && !ev.cond(S)) return false;
+      if (ev.forzado || (ev.cond && !ev.cond(S))) return false;
       if (S.usados.indexOf(ev.id) >= 0) return false;
       return true;
     });
@@ -413,13 +473,13 @@ const Motor = (() => {
   function sucesoPendiente(S) {
     const ev = S.pendiente && SUCESOS.find(x => x.id === S.pendiente.id);
     if (!ev) return null;
-    const txt = typeof ev.txt === 'function' ? ev.txt(S, S.pendiente.dato) : ev.txt;
-    return { id: ev.id, t: ev.t, txt, ops: ev.ops };
+    const di = x => (typeof x === 'function' ? x(S, S.pendiente.dato) : x);
+    return { id: ev.id, t: ev.t, txt: di(ev.txt), ops: ev.ops.map(o => ({ ...o, d: di(o.d) })) };
   }
 
   const foto = S => {
     const t = totales(S), c = topes(S);
-    return { caja: S.caja, vecinos: S.vecinos, fama: S.fama, empleo: t.empleo, agua: c.agua, luz: c.luz };
+    return { caja: S.caja, vecinos: S.vecinos, fama: S.fama, empleo: t.empleo, renta: t.renta, agua: c.agua, luz: c.luz };
   };
 
   function resolverSuceso(S, iOpcion) {
@@ -430,8 +490,8 @@ const Motor = (() => {
     const txt = op.ef(S, H, S.pendiente.dato) || '';
     const despues = foto(S), cambios = {};
     for (const k in antes) if (despues[k] !== antes[k]) cambios[k] = despues[k] - antes[k];
-    S.usados.push(ev.id);
-    if (S.usados.length > 9) S.usados.shift();
+    if (ev.id !== 'renovar') S.usados.push(ev.id);
+    if (S.usados.length > 14) S.usados.shift();
     S.pendiente = null;
     nota(S, ev.t + ': ' + txt, '');
     compruebaFin(S);
@@ -450,6 +510,7 @@ const Motor = (() => {
     nota(S, txt, clase) { nota(S, txt, clase); },
     inquilino(S) { return elige(S, S.parcelas.filter(p => !vaciaOObras(p))).i; },
     vacia(S, i) { vacia(S.parcelas[i]); },
+    renueva(S, i) { S.parcelas[i].vence = S.mes + CONTRATO; },
     parcela(S, tipo, nom) {
       const p = S.parcelas.find(x => !x.tipo);
       if (!p) return null;
@@ -492,7 +553,8 @@ const Motor = (() => {
     S.caja = 384500;
     S.vecinos = 58;
     S.fama = 61;
-    S.obras = { carril: 3 };
+    S.obras = { carril: 3, parque: 6 };
+    S.encargo = { k: 'tipo', tipo: 'obrador', meta: 2, hasta: 13, premio: { caja: 18000, vecinos: 4 } };
     S.log = [
       { mes: 9, txt: 'Mes cerrado: +11.250 €.', clase: 'bien' },
       { mes: 9, txt: 'Granja de Datos El Granero firma en la parcela 7. Entrada de 468.000 € y 16.200 € al mes.', clase: 'dinero' },
@@ -505,9 +567,9 @@ const Motor = (() => {
   }
 
   return {
-    nueva, recupera, pasarMes, firmar, derribar, costeDerribo, subirCanon, ampliar, ampliacion, comprarObra,
-    resolverSuceso, sucesoPendiente, periodico, logros, parejas, previa, filaDe, netoDe, totales, topes, exceso, cuentas, objetivos, demo,
-    euros, miles, signo, nombreMes, año, MESES, QUIEBRA, TIPOS, ESCENARIOS, OBRAS, PAREJAS, LOGROS, TEXTOS
+    nueva, recupera, pasarMes, firmar, derribar, costeDerribo, regatear, ampliar, ampliacion, comprarObra,
+    encargo, cobraEncargo, sigueSinPlazo, venceEn, tendencia, resolverSuceso, sucesoPendiente, periodico, logros, parejas, previa, filaDe, netoDe, totales, topes, exceso, cuentas, objetivos, demo,
+    riesgo, euros, miles, signo, nombreMes, año, MESES, QUIEBRA, TIPOS, ESCENARIOS, OBRAS, PAREJAS, LOGROS, TEXTOS
   };
 })();
 if (typeof module !== 'undefined') module.exports = Motor;

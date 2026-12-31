@@ -69,6 +69,7 @@ const Dibujo = (() => {
     ctx.fillRect(0, 0, ancho, alto);
     calles();
     barrio(S, t, C);
+    obrasDelBarrio(S, t);
     trafico(S, t);
 
     geo.lotes.forEach((l, i) => {
@@ -83,6 +84,7 @@ const Dibujo = (() => {
 
     if (!capas.marcas) (capas.pares || []).forEach(union);
     acceso(S, t);
+    vencimientos(S, capas.vencen);
     tiempoQueHace(S, est, t);
     noche(S, t);
     pintaFlotantes(t);
@@ -525,8 +527,9 @@ const Dibujo = (() => {
       vehiculo(t / (34 + k * 6) + k * 130, y + (d > 0 ? 7 : 0), d, k + 1);
     }
   }
+  // Sin avance, se queda quieto donde esté el origen
   function vehiculo(avance, y, d, k) {
-    let x = avance % (ancho + 90) - 45;
+    let x = avance === null ? 0 : avance % (ancho + 90) - 45;
     if (d < 0) x = ancho - x;
     ctx.save(); ctx.translate(x, y); ctx.scale(d, 1);
     const largo = k % 3 ? 20 : 13;
@@ -549,12 +552,61 @@ const Dibujo = (() => {
     ctx.fillStyle = '#8d9497'; elipse(24, y + 14, 16, 12);
     ctx.fillStyle = '#6f8f45'; elipse(24, y + 13, 11, 8);
     ctx.fillStyle = '#c4622d'; ctx.fillRect(22, y + 3, 4, 10);
+    // ...y en el acceso
+    if ('rotonda' in S.obras) for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? '#f5d04a' : '#e0483a'; elipse(24 + Math.cos(k * 0.785) * 8, y + 13 + Math.sin(k * 0.785) * 5.5, 2, 2); }
+    if ('depuradora' in S.obras) for (let k = 0; k < 2; k++) {
+      const x = ancho * 0.3 + k * 25;
+      ctx.fillStyle = '#c3c9cc'; elipse(x, y + 5, 12, 6); ctx.fillStyle = '#4a9cc0'; elipse(x, y + 4, 9.5, 4.4);
+      ctx.strokeStyle = '#e8eef0'; ctx.lineWidth = 1.4; const a = t / 1500 + k; linea(x - Math.cos(a) * 9, y + 4 - Math.sin(a) * 4, x + Math.cos(a) * 9, y + 4 + Math.sin(a) * 4);
+    }
+    if ('subestacion' in S.obras) {
+      const x = ancho * 0.52;
+      ctx.strokeStyle = '#d5dcdf'; ctx.lineWidth = 1.5;
+      linea(x - 6, y + 9, x, y - 14); linea(x + 6, y + 9, x, y - 14); linea(x - 9, y - 7, x + 9, y - 7); linea(x - 4, y + 1, x + 4, y + 1);
+      ctx.fillStyle = '#7d888d'; ctx.fillRect(x + 11, y - 2, 13, 11); ctx.fillStyle = '#ffd94a'; poli([[x + 19, y], [x + 14, y + 4.5], [x + 17, y + 4.5], [x + 16, y + 8], [x + 21, y + 3], [x + 18, y + 3]]);
+    }
     const nombre = geo.e.n.toUpperCase();
     ctx.font = '800 10px ' + LETRA;
     const w = ctx.measureText(nombre).width + 16;
     ctx.fillStyle = '#23608f'; caja(ancho - w - 6, y + 6, w, 17, 3); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; caja(ancho - w - 4.5, y + 7.5, w - 3, 14, 2); ctx.stroke();
     texto(nombre, ancho - w / 2 - 6, y + 18, 10, '#ffffff');
+  }
+
+  // Lo que has construido se ve: junto al barrio...
+  function obrasDelBarrio(S, t) {
+    const y = geo.arriba, hay = k => k in S.obras;
+    if (hay('parque')) {
+      const x = ancho * 0.2;
+      ctx.fillStyle = '#6fae4a'; elipse(x, y - 6, 52, 8);
+      ctx.fillStyle = '#b9b3a4'; elipse(x, y - 6, 12, 4); ctx.fillStyle = '#6fc0e0'; elipse(x, y - 7, 9, 2.6);
+      ctx.strokeStyle = '#d6f0fa'; ctx.lineWidth = 1.4;
+      for (let k = -1; k < 2; k++) { ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.quadraticCurveTo(x + k * 5, y - 21 - Math.sin(t / 200) * 1.5, x + k * 8, y - 8); ctx.stroke(); }
+      for (const d of [-42, -28, 27, 42]) arbol(x + d, y - 14, 6, { copa: '#3f8a3a', copa2: '#5fae4e' });
+    }
+    if (hay('carril')) {
+      ctx.fillStyle = '#b8483a'; ctx.fillRect(0, y - 1, ancho, 5);
+      ctx.fillStyle = '#ffffffa0'; for (let x = 4; x < ancho; x += 16) ctx.fillRect(x, y + 1, 7, 1);
+      for (let k = 0; k < 2; k++) {
+        const x = (t / (19 + k * 6) + k * 170) % (ancho + 30) - 15;
+        ctx.strokeStyle = '#23282a'; ctx.lineWidth = 1.2;
+        for (const d of [-4, 4]) { ctx.beginPath(); ctx.arc(x + d, y - 1, 2.8, 0, 7); ctx.stroke(); }
+        persona(x, y - 2, k + 2, 0);
+      }
+    }
+    if (hay('pantalla')) for (let x = 0, k = 0; x < ancho; x += 17, k++) {
+      ctx.fillStyle = k % 2 ? '#9fc9b8' : '#86b7a4'; ctx.fillRect(x, y + 3, 15.5, 6);
+      ctx.fillStyle = '#5f6b6e'; ctx.fillRect(x + 15.5, y + 2, 1.5, 8);
+    }
+  }
+
+  // Reloj en las naves a las que se les acaba el contrato
+  function vencimientos(S, lista) {
+    for (const i of lista || []) {
+      const l = geo.lotes[i], x = l.x + l.w - 9, y = l.y + 9;
+      ctx.fillStyle = '#ffffff'; elipse(x, y, 9, 9); ctx.fillStyle = '#c4622d'; elipse(x, y, 7.5, 7.5);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; linea(x, y, x, y - 4.5); linea(x, y, x + 3.4, y + 1.6);
+    }
   }
 
   // Marca entre dos naves pegadas que se ayudan (+) o se estorban (!)
@@ -631,6 +683,9 @@ const Dibujo = (() => {
     [ctx, ancho, alto, geo] = guardado;
   }
 
+  // Dibuja en otro lienzo con los mismos trazos
+  function con(otro, f) { const antes = ctx; ctx = otro; try { f(); } finally { ctx = antes; } }
+
   // ---------- Trazos ----------
   function linea(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
   function elipse(x, y, a, b) { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0, a), Math.max(0, b), 0, 0, 7); ctx.fill(); }
@@ -669,6 +724,6 @@ const Dibujo = (() => {
     return geo.lotes.findIndex(l => x >= l.x - 3 && x <= l.x + l.w + 3 && y >= l.y - 3 && y <= l.y + l.h + 3);
   }
 
-  return { monta, pinta, ajusta, toca, flota, estrena, anochece, limpia, vineta };
+  return { monta, pinta, ajusta, toca, flota, estrena, anochece, limpia, vineta, con, trazos: { linea, elipse, poli, caja, texto, edificio, persona, vehiculo, arbol } };
 })();
 if (typeof module !== 'undefined') module.exports = Dibujo;
